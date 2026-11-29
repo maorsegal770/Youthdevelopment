@@ -11,5 +11,7 @@ if (!isConfigured) {
 // With no keys the client points at a dummy URL so the landing page still
 // renders its built-in default content.
 export const supabase = createClient(url || "http://localhost:54321", key || "public-anon-key", {
-  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
+  // "implicit" lets the confirmation link work even if it is opened on another
+  // device or browser than the one used to sign up.
+  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: "implicit" },
 });

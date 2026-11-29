@@ -14,9 +14,20 @@
    `supabase/migrations/20261125000000_init.sql` וללחוץ **Run**.
 3. שאילתה חדשה: להדביק את `supabase/seed.sql` וללחוץ **Run** (התוכן ההתחלתי של הדף והשיעורים).
 4. **Authentication → Sign In / Providers → Email**: לוודא ש-Email מופעל ו-**Confirm email** מסומן.
-5. **Authentication → Emails → Confirm signup**: להחליף את התבנית בתוכן של
-   `supabase/templates/confirmation.html` (נושא: "קוד האימות שלך").
-   חשוב: התבנית חייבת לכלול `{{ .Token }}` – זה הקוד שהיולדת מקלידה באתר.
+5. **מייל יוצא (SMTP)** – חובה: שירות המייל המובנה של Supabase שולח רק לחברי הצוות של הפרויקט ומעט מיילים בשעה, ובלעדיו אי אפשר לערוך תבניות. מחברים את ה-Gmail של רחל לאה:
+   - בחשבון Google: **Security → 2-Step Verification** (להפעיל), ואז **App passwords** → ליצור סיסמה בשם "Supabase" ולהעתיק את 16 התווים.
+   - ב-Supabase: **Authentication → Emails → Set up SMTP**:
+     | שדה | ערך |
+     |---|---|
+     | Sender email | rachellea.segal@gmail.com |
+     | Sender name | רחל לאה סגל |
+     | Host | smtp.gmail.com |
+     | Port | 465 |
+     | Username | rachellea.segal@gmail.com |
+     | Password | סיסמת האפליקציה (16 התווים) |
+   - **Authentication → Rate Limits**: להעלות את "emails per hour" ל-30 לפחות.
+   - Gmail מאפשר כ-500 מיילים ביום – מספיק בהרבה לאתר הזה.
+   - **Authentication → Emails → Confirm sign up** (עכשיו ניתן לעריכה): להחליף את התבנית בתוכן של `supabase/templates/confirmation.html` (נושא: "קוד האימות שלך"). האתר עובד גם עם תבנית ברירת המחדל (קישור במקום קוד), אבל קוד נוח יותר בנייד.
 6. **Project Settings → API**: להעתיק את **Project URL** ואת **anon / publishable key** – נצטרך אותם בשלב 4.
 
 ## שלב 2 – Resend (שליחת הפניות למייל)

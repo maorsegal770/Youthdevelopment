@@ -84,7 +84,7 @@ export default function Register() {
     setInfo("");
     const { error: err } = await supabase.auth.resend({ type: "signup", email });
     if (err) setError(errorMessage(err));
-    else setInfo("שלחנו קוד חדש");
+    else setInfo("שלחנו מייל חדש");
   };
 
   const pay = async () => {
@@ -100,11 +100,12 @@ export default function Register() {
 
   if (currentStep === 1) {
     return (
-      <AuthCard steps={<Steps current={1} />} title="אימות כתובת המייל" subtitle={`שלחנו קוד אל ${email}`}>
+      <AuthCard steps={<Steps current={1} />} title="אימות כתובת המייל" subtitle={`שלחנו מייל אל ${email}`}>
+        <p className="text-sm">לחצי על הקישור במייל, או הקלידי כאן את הקוד שבו. אחרי האימות תעברי לשלב התשלום.</p>
         <form onSubmit={verify} className="space-y-4">
           <FormError>{error}</FormError>
           {info && <p className="text-sm text-accent" role="status">{info}</p>}
-          <Field label="קוד אימות">
+          <Field label="קוד אימות (אם יש קוד במייל)">
             <Input
               id="otp"
               value={code}
@@ -119,8 +120,8 @@ export default function Register() {
           <Button type="submit" size="lg" className="w-full" loading={loading} disabled={code.length < 6}>אימות והמשך</Button>
         </form>
         <p className="text-center text-sm text-muted-foreground">
-          לא הגיע קוד? בדקי בתיקיית הספאם, או{" "}
-          <button className="text-primary font-medium hover:underline" onClick={resend}>שלחו לי קוד חדש</button>
+          לא הגיע מייל? בדקי בתיקיית הספאם, או{" "}
+          <button className="text-primary font-medium hover:underline" onClick={resend}>שלחו לי שוב</button>
         </p>
       </AuthCard>
     );

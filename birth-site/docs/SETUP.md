@@ -53,11 +53,7 @@
    - **Branch**: הענף שבו נמצא האתר.
    - **Base directory**: `birth-site`
    - Build command ו-Publish directory נקראים אוטומטית מ-`netlify.toml`.
-3. **Site configuration → Environment variables**:
-   | שם | ערך |
-   |---|---|
-   | `VITE_SUPABASE_URL` | ה-Project URL משלב 1 |
-   | `VITE_SUPABASE_ANON_KEY` | ה-anon key משלב 1 |
+3. אין צורך במשתני סביבה: כתובת הפרויקט והמפתח הציבורי כבר מוגדרים בקוד.
 4. **Deploy**. לרשום את כתובת האתר (למשל `https://rachel-lea.netlify.app`). אפשר לחבר דומיין משלכם ב-**Domain management**.
 5. בחזרה ב-Supabase: **Authentication → URL Configuration**
    - Site URL: כתובת האתר

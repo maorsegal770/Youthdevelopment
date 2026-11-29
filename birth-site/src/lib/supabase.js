@@ -1,7 +1,10 @@
 import { createClient } from "@supabase/supabase-js";
 
-const url = import.meta.env.VITE_SUPABASE_URL;
-const key = import.meta.env.VITE_SUPABASE_ANON_KEY;
+// The project URL and publishable key are public by design (access is
+// enforced by row level security), so they can live in the code.
+// Environment variables override them, e.g. for a separate test project.
+const url = import.meta.env.VITE_SUPABASE_URL || "https://oqnxcgskvjwlyveqvuvk.supabase.co";
+const key = import.meta.env.VITE_SUPABASE_ANON_KEY || "sb_publishable_1vBWH251PT_Nik7sMfnc0Q_WbJIAxt-";
 
 export const isConfigured = Boolean(url && key);
 if (!isConfigured) {

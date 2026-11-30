@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="he" dir="rtl"><head><meta charset="utf-8">
+<title>שלט חדר</title>
+<link href="https://fonts.googleapis.com/css2?family=Secular+One&family=Frank+Ruhl+Libre:wght@700;900&family=Rubik:wght@500;700&display=swap" rel="stylesheet">
+<style>
+@page { size: A4 landscape; margin: 0; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 297mm; height: 210mm; background: #fff; }
+.sign {
+  width: 297mm; height: 210mm; padding: 10mm;
+  background: radial-gradient(circle at 50% 35%, #fff9e6 0%, #ffe9a8 100%);
+  -webkit-print-color-adjust: exact; print-color-adjust: exact;
+}
+.frame {
+  position: relative; width: 100%; height: 100%;
+  border: 5mm solid #0b3d91; border-radius: 8mm;
+  outline: 1.5mm solid #d4a017; outline-offset: -8mm;
+  display: flex; flex-direction: column; align-items: center; justify-content: space-between;
+  padding: 14mm 18mm 12mm; text-align: center; overflow: hidden;
+}
+.top { font-family: 'Frank Ruhl Libre', serif; font-weight: 900; color: #0b3d91; font-size: 13mm; letter-spacing: .5mm; }
+.top small { display:block; font-family:'Rubik',sans-serif; font-weight:500; font-size:5mm; color:#7a5a00; margin-top:1mm; letter-spacing:0; }
+.lead { font-family: 'Rubik', sans-serif; font-weight: 700; color: #b22222; font-size: 9mm; }
+.name { font-family: 'Secular One', sans-serif; color: #0b3d91; font-size: 42mm; line-height: 1;
+  text-shadow: 1.2mm 1.2mm 0 #d4a017; }
+.name.two { font-size: 32mm; }
+.amp { font-family:'Frank Ruhl Libre',serif; color:#b22222; font-size:.6em; margin: 0 4mm; text-shadow:none; vertical-align: middle; }
+.rank { display:inline-block; background:#0b3d91; color:#fff; font-family:'Rubik',sans-serif; font-weight:700;
+  font-size: 10mm; padding: 2.5mm 12mm; border-radius: 20mm; box-shadow: 0 1.2mm 0 #d4a017; }
+.items { display:flex; gap: 8mm; font-family:'Rubik',sans-serif; font-weight:500; font-size:5.5mm; color:#3a2a00; }
+.items span::before { content: "★ "; color:#d4a017; }
+.star { position:absolute; color:#d4a017; font-size: 14mm; line-height:1; }
+.s1{top:9mm;right:11mm}.s2{top:9mm;left:11mm}.s3{bottom:9mm;right:11mm}.s4{bottom:9mm;left:11mm}
+</style></head>
+<body><div class="sign"><div class="frame">
+  <div class="star s1">★</div><div class="star s2">★</div><div class="star s3">★</div><div class="star s4">★</div>
+  <div class="top">לַה' הָאָרֶץ וּמְלוֹאָהּ<small>חדר חינוכי – חדר של קדושה</small></div>
+  <div class="lead">{{LEAD}}</div>
+  {{NAMES}}
+  <div class="rank">{{RANK}}</div>
+  <div class="items"><span>סידור</span><span>חומש</span><span>תהילים</span><span>קופת צדקה</span></div>
+</div></div></body></html>

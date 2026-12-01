@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { BookOpen, Home, Maximize2, Pause, Play, Volume2, VolumeX, Star, Lock, RotateCcw, RotateCw, Languages } from 'lucide-react';
 import { SeforimGame } from '@/game/seforim/SeforimGame';
-import { UI, CHAPTERS, QUIZ, SHOP_BOOKS, SHOP_TIPS } from '@/game/seforim/content';
+import { UI, CHAPTERS, QUIZ, SHOP_BOOKS, SHOP_TIPS, INTRO_SCENES, INTRO_UI } from '@/game/seforim/content';
 import Joystick from '@/components/game/Joystick';
 
 const STORE_KEY = 'seforim-journey-v1';
@@ -15,28 +15,36 @@ const OBJECTIVE_LABELS = {
   stars: { he: 'כוכבים', en: 'Stars' },
 };
 
+const DEFAULT_PROGRESS = { unlocked: 1, stars: {}, hero: 'boy', lang: 'he', quizDone: false, introSeen: false, narration: true };
+
+const introAudioUrl = (lang, i) => `${import.meta.env.BASE_URL}intro/intro_${lang}_${String(i + 1).padStart(2, '0')}.mp3`;
+
 function loadProgress() {
   try {
     const p = JSON.parse(localStorage.getItem(STORE_KEY));
-    if (p && typeof p === 'object') return { unlocked: 1, stars: {}, hero: 'boy', lang: 'he', quizDone: false, ...p };
+    if (p && typeof p === 'object') return { ...DEFAULT_PROGRESS, ...p };
   } catch { /* ignore */ }
-  return { unlocked: 1, stars: {}, hero: 'boy', lang: 'he', quizDone: false };
+  return { ...DEFAULT_PROGRESS };
 }
 
 function saveProgress(p) {
   try { localStorage.setItem(STORE_KEY, JSON.stringify(p)); } catch { /* ignore */ }
 }
 
-function speak(text, lang) {
+function speak(text, lang, onEnd) {
   try {
     const synth = window.speechSynthesis;
-    if (!synth) return;
+    if (!synth) return false;
+    const voices = synth.getVoices();
+    if (voices.length && !voices.some((v) => v.lang?.toLowerCase().startsWith(lang === 'he' ? 'he' : 'en'))) return false;
     synth.cancel();
     const u = new SpeechSynthesisUtterance(text);
     u.lang = lang === 'he' ? 'he-IL' : 'en-US';
     u.rate = 0.9;
+    if (onEnd) { u.onend = onEnd; u.onerror = onEnd; }
     synth.speak(u);
-  } catch { /* speech not available */ }
+    return true;
+  } catch { return false; }
 }
 
 function Stars({ n, size = 'w-6 h-6' }) {
@@ -76,6 +84,7 @@ export default function SeforimJourney() {
   const [result, setResult] = useState(null);
   const [error, setError] = useState(null);
   const [touch, setTouch] = useState(false);
+  const [introIdx, setIntroIdx] = useState(-1);
   const lang = progress.lang;
   const t = UI[lang];
   const dir = lang === 'he' ? 'rtl' : 'ltr';
@@ -110,6 +119,73 @@ export default function SeforimJourney() {
       gameRef.current = null;
     };
   }, []);
+
+  const playIntro = async () => {
+    setScreen('intro');
+    setIntroIdx(-1);
+    try {
+      await gameRef.current.loadChapter('intro', { lang });
+      gameRef.current.startCinematic();
+      setIntroIdx(0);
+    } catch (e) {
+      console.error(e);
+      setError(e?.message || String(e));
+    }
+  };
+
+  const endIntro = useCallback(() => {
+    window.speechSynthesis?.cancel();
+    setIntroIdx(-1);
+    update({ introSeen: true });
+    setScreen('map');
+    gameRef.current?.loadChapter('lubavitch', { lang });
+  }, [lang, update]);
+
+  useEffect(() => {
+    if (screen !== 'intro' || introIdx < 0) return undefined;
+    const scene = INTRO_SCENES[introIdx];
+    let cancelled = false;
+    let started = false;
+    let timerDone = false;
+    let speechDone = true;
+    let audio = null;
+    const timers = [];
+    const next = () => {
+      if (cancelled) return;
+      cancelled = true;
+      if (introIdx + 1 < INTRO_SCENES.length) setIntroIdx(introIdx + 1);
+      else endIntro();
+    };
+    const begin = (dur) => {
+      if (cancelled || started) return;
+      started = true;
+      gameRef.current?.setIntroScene(introIdx, dur);
+      timers.push(setTimeout(() => { timerDone = true; if (speechDone) next(); }, dur * 1000));
+      timers.push(setTimeout(next, (dur + 8) * 1000)); // safety net if speech never reports its end
+    };
+    const useSpeech = () => {
+      if (cancelled || started) return;
+      speechDone = !speak(scene[lang], lang, () => { speechDone = true; if (timerDone) next(); });
+      begin(scene.dur);
+    };
+    if (!progress.narration) begin(scene.dur);
+    else {
+      audio = new Audio(introAudioUrl(lang, introIdx));
+      timers.push(setTimeout(useSpeech, 1500));
+      audio.addEventListener('loadedmetadata', () => {
+        if (cancelled || started) return;
+        audio.play().catch(() => {});
+        begin(Math.max(scene.dur * 0.6, audio.duration + 0.8));
+      }, { once: true });
+      audio.addEventListener('error', useSpeech, { once: true });
+    }
+    return () => {
+      cancelled = true;
+      timers.forEach(clearTimeout);
+      if (audio) { audio.pause(); audio.removeAttribute('src'); }
+      window.speechSynthesis?.cancel();
+    };
+  }, [screen, introIdx, lang, progress.narration, endIntro]);
 
   const openChapter = async (index, { quizDone = progress.quizDone } = {}) => {
     const ch = CHAPTERS[index];
@@ -221,6 +297,9 @@ export default function SeforimJourney() {
         {/* ---------------- overlays */}
         {(() => {
           let content = null;
+          if (screen === 'intro' && !error) {
+            return <IntroOverlay lang={lang} t={t} idx={introIdx} narration={progress.narration} onToggleNarration={() => update({ narration: !progress.narration })} onSkip={endIntro} />;
+          }
           if (error) {
             content = <Card><h2 className="text-xl font-bold">⚠️</h2><p className="text-sm break-words" dir="ltr">{error}</p></Card>;
           } else if (screen === 'title') {
@@ -244,7 +323,7 @@ export default function SeforimJourney() {
                     ))}
                   </div>
                 </div>
-                <BigButton onClick={() => setScreen('map')} disabled={st === 'loading' && !hud.chapter}>
+                <BigButton onClick={() => (progress.introSeen ? setScreen('map') : playIntro())} disabled={st === 'loading' && !hud.chapter}>
                   {hud.chapter ? t.play : t.loading}
                 </BigButton>
                 <p className="text-xs text-muted-foreground">{touch ? t.touchControls : t.controls}</p>
@@ -274,7 +353,10 @@ export default function SeforimJourney() {
                     );
                   })}
                 </div>
-                <button className="text-xs text-muted-foreground underline" onClick={() => { update({ unlocked: 1, stars: {}, quizDone: false }); }}>{t.restart}</button>
+                <div className="flex justify-center gap-4">
+                  <button className="text-sm font-semibold text-amber-700 dark:text-amber-400 underline" onClick={playIntro}>🎬 {INTRO_UI[lang].watchIntro}</button>
+                  <button className="text-xs text-muted-foreground underline" onClick={() => { update({ unlocked: 1, stars: {}, quizDone: false }); }}>{t.restart}</button>
+                </div>
               </Card>
             );
           } else if (screen === 'quiz') {
@@ -359,6 +441,45 @@ export default function SeforimJourney() {
           );
         })()}
       </div>
+    </div>
+  );
+}
+
+function IntroOverlay({ lang, t, idx, narration, onToggleNarration, onSkip }) {
+  const ui = INTRO_UI[lang];
+  const scene = INTRO_SCENES[idx];
+  return (
+    <div className="absolute inset-0 pointer-events-none">
+      <div className="absolute top-3 inset-x-3 flex justify-between gap-2 pointer-events-auto" dir="ltr">
+        <button onClick={onToggleNarration} className="rounded-xl bg-black/55 text-white px-3 py-2 text-sm flex items-center gap-1.5">
+          {narration ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />} {ui.narration}
+        </button>
+        <button onClick={onSkip} className="rounded-xl bg-white/90 text-slate-900 font-bold px-4 py-2 text-sm shadow">{ui.skip}</button>
+      </div>
+      {!scene && (
+        <div className="absolute inset-0 flex items-center justify-center">
+          <div className="rounded-2xl bg-black/60 text-white px-6 py-4 flex items-center gap-3">
+            <div className="w-6 h-6 border-4 border-white/30 border-t-white rounded-full animate-spin" /> {t.loading}
+          </div>
+        </div>
+      )}
+      {scene?.title && (
+        <div className="absolute top-[18%] inset-x-0 text-center">
+          <span className="inline-block text-5xl md:text-7xl font-extrabold text-amber-300 drop-shadow-[0_4px_12px_rgba(0,0,0,0.6)] animate-pulse">{scene.title[lang]}</span>
+        </div>
+      )}
+      {scene && (
+        <div className="absolute bottom-4 inset-x-3 flex justify-center">
+          <p key={idx} className="max-w-3xl rounded-2xl bg-black/65 backdrop-blur text-white text-lg md:text-2xl leading-relaxed font-medium px-5 py-3 text-center shadow-lg">
+            {scene[lang]}
+          </p>
+        </div>
+      )}
+      {scene && (
+        <div className="absolute bottom-1 inset-x-0 flex justify-center gap-1" dir="ltr">
+          {INTRO_SCENES.map((_, k) => <span key={k} className={`h-1 w-6 rounded-full ${k <= idx ? 'bg-amber-400' : 'bg-white/30'}`} />)}
+        </div>
+      )}
     </div>
   );
 }

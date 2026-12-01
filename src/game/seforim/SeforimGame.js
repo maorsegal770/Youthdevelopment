@@ -17,6 +17,7 @@ import {
   buildTerrain, buildCharacter, buildBook, buildGlow, buildStar, buildCamera,
   buildHouse, build770, buildBookshelf, buildTrain, buildShipHull, buildTree,
 } from './world';
+import { buildIntroSets, setIntroScene, updateCinematic } from './intro';
 
 let libsPromise = null;
 const loadLibs = () => {
@@ -78,6 +79,9 @@ export class SeforimGame {
     this.composer.addPass(new OutputPass());
 
     this.buildBaseScene();
+    this.fadeEl = document.createElement('div');
+    Object.assign(this.fadeEl.style, { position: 'absolute', inset: '0', background: '#000', opacity: '0', pointerEvents: 'none' });
+    this.container.appendChild(this.fadeEl);
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(this.container);
     this.resize();
@@ -330,7 +334,7 @@ export class SeforimGame {
     this.setGravity(0, -20, 0);
     this.water.visible = false;
     this.particles.clear();
-    const builders = { lubavitch: this.buildLubavitch, otwock: this.buildOtwock, ship: this.buildShip, '770': this.build770, celebration: this.buildCelebration };
+    const builders = { intro: this.buildIntro, lubavitch: this.buildLubavitch, otwock: this.buildOtwock, ship: this.buildShip, '770': this.build770, celebration: this.buildCelebration };
     await builders[id].call(this);
     if (this.disposed || this.L !== L) return;
     this.spawnPlayer();
@@ -632,6 +636,7 @@ export class SeforimGame {
     this.flatGround(92, 0, evening ? 0x4b5563 : 0x7fb069);
     this.walls(46);
     const b = build770(L.lang);
+    L.building = b;
     b.position.set(0, 0, -4);
     this.staticBox(0, 4.5, -4, 10, 4.5, 6, { mesh: b });
     // road + sidewalks
@@ -736,6 +741,44 @@ export class SeforimGame {
     L.isDone = () => L.objectives[0].have >= L.objectives[0].need;
   }
 
+  // ---------------------------------------------------------------- intro cutscene
+  async buildIntro() {
+    const L = this.L;
+    this.applySky('evening');
+    this.buildStreet({ evening: true });
+    this.buildNav();
+    L.spawn = this.navPoint(0, 22);
+    L.danceCenter = { x: 0, y: 0, z: 9 };
+    for (let i = 0; i < 16; i++) {
+      const p = L.query.findClosestPoint({ x: rand(-6, 6), y: 0, z: 9 + rand(-3, 3) }).point;
+      const npc = this.addNpc(p, { role: 'dancer', speed: 2.4, kind: 'boy', shirt: 0xffffff });
+      npc.ring = i < 9 ? 0 : 1;
+      npc.slot = npc.ring === 0 ? i / 9 : (i - 9) / 7;
+    }
+    buildIntroSets(this);
+    L.objectives = [];
+    L.isDone = () => false;
+  }
+
+  startCinematic() {
+    this.sfx.unlock();
+    this.setState('cinematic');
+  }
+
+  setIntroScene(i, dur) {
+    if (this.L?.id === 'intro') setIntroScene(this, i, dur);
+  }
+
+  fade() {
+    const f = this.fadeEl;
+    if (!f) return;
+    f.style.transition = 'none';
+    f.style.opacity = '1';
+    void f.offsetWidth;
+    f.style.transition = 'opacity 0.8s ease';
+    f.style.opacity = '0';
+  }
+
   scatterTrees(count, kind, range, avoid = []) {
     const L = this.L;
     let n = 0;
@@ -764,6 +807,7 @@ export class SeforimGame {
     const shape = new J.SphereShapeSettings(R).Create().Get();
     this.player = this.addBody(shape, s.x, s.y + R + 0.3, s.z, J.EMotionType_Dynamic, MOVING, { friction: 0.2, mass: 70, linearCast: true });
     this.player.SetAllowSleeping(false);
+    this.hero.group.visible = true;
     this.hero.group.position.set(s.x, s.y, s.z);
     this.prevVy = 0;
     this.heroYaw = this.L.camYaw === 0 ? Math.PI : 0;
@@ -918,6 +962,11 @@ export class SeforimGame {
     const L = this.L;
     if (L && this.player) {
       if (this.state === 'playing') this.update(dt);
+      else if (this.state === 'cinematic') {
+        L.time += dt;
+        this.updateNpcs(dt);
+        updateCinematic(this, dt);
+      }
       else if (this.state === 'intro' || this.state === 'complete') {
         this.camYaw += dt * 0.15;
         this.updateCamera(dt, false, 14, 0.5);
@@ -1309,5 +1358,6 @@ export class SeforimGame {
     this.composer.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();
+    this.fadeEl?.remove();
   }
 }

@@ -246,3 +246,54 @@ export const SHOP_TIPS = [
   { he: 'אל תפחדו להשתמש בספרים! אם ספר מתבלה – זה סימן שלומדים בו.', en: "Don't be afraid to use your sefarim! A worn-out book means it is being learned from." },
   { he: 'כל ספר שמוסיפים לספרייה שלכם – ספרו על כך גם לחברים!', en: 'Every book you add to your library – tell your friends about it too!' },
 ];
+
+// Intro cutscene — narration approved in the "תסריט הקדמה – מסע הספרים" doc.
+// Recorded narration (optional) is loaded from `intro/intro_<lang>_<NN>.mp3`.
+export const INTRO_SCENES = [
+  {
+    dur: 10,
+    he: 'זהו בניין 770 שבברוקלין, בניו יורק. בתוכו שמורה ספרייה מיוחדת מאוד – ספריית חב"ד – עם אלפי ספרים וכתבי יד יקרים.',
+    en: 'This is 770, a building in Brooklyn, New York. Inside it is a very special library – the Chabad library – with thousands of precious books and manuscripts.',
+  },
+  {
+    dur: 15,
+    he: 'הספרים האלה עברו מסע ארוך: מליובאוויטש שברוסיה, דרך ריגה ואוטווצק שבפולין, ובאונייה עד אמריקה – באמצע מלחמה קשה.',
+    en: 'These books went on a long journey: from Lubavitch in Russia, through Riga and Otwock in Poland, and by ship all the way to America – in the middle of a terrible war.',
+  },
+  {
+    dur: 12,
+    he: 'אבל בשנת תשמ"ה קרה משהו מוזר: ספרים התחילו להיעלם מהמדפים!',
+    en: 'But in 1985, something strange happened: books started disappearing from the shelves!',
+  },
+  {
+    dur: 10,
+    he: 'האחראים על הספרייה התקינו מצלמה נסתרת – וכך התגלה מי לוקח את הספרים.',
+    en: 'The people in charge of the library set up a hidden camera – and that is how they found out who was taking the books.',
+  },
+  {
+    dur: 13,
+    he: 'הרבי הסביר: הספרייה אינה שייכת לאדם אחד. היא שייכת לכל החסידים – לאגודת חסידי חב"ד.',
+    en: 'The Rebbe explained: the library does not belong to one person. It belongs to all the Chassidim – to Agudas Chassidei Chabad.',
+  },
+  {
+    dur: 12,
+    he: 'העניין הגיע לבית המשפט. ובה\' טבת תשמ"ז פסק השופט: הספרייה שייכת לאגודת חסידי חב"ד!',
+    en: 'The case went to court. And on the 5th of Teves, 1987, the judge decided: the library belongs to Agudas Chassidei Chabad!',
+  },
+  {
+    dur: 13,
+    he: 'אלפי חסידים רקדו ושמחו ב-770 במשך שבעה ימים. דידן נצח – הניצחון שלנו!',
+    en: 'Thousands of Chassidim danced and celebrated at 770 for seven days. Didan Notzach – we have won!',
+    title: { he: 'דידן נצח!', en: 'Didan Notzach!' },
+  },
+  {
+    dur: 10,
+    he: 'עכשיו תורכם! צאו למסע בעקבות הספרים, אספו אותם ועזרו לשמור עליהם. מוכנים? יוצאים לדרך!',
+    en: "Now it's your turn! Set out on the journey of the books, collect them and help take care of them. Ready? Let's go!",
+  },
+];
+
+export const INTRO_UI = {
+  he: { watchIntro: 'צפייה בהקדמה', skip: 'דלג ←', narration: 'קריינות', mapLabels: { lubavitch: 'ליובאוויטש', riga: 'ריגה', otwock: 'אוטווצק', ny: 'ניו יורק', europe: 'אירופה', america: 'אמריקה', ocean: 'האוקיינוס האטלנטי' }, court: 'בית המשפט', dates: ["א' טבת", "ב' טבת", "ג' טבת", "ד' טבת", 'ה\' טבת תשמ"ז'] },
+  en: { watchIntro: 'Watch the intro', skip: 'Skip →', narration: 'Narration', mapLabels: { lubavitch: 'Lubavitch', riga: 'Riga', otwock: 'Otwock', ny: 'New York', europe: 'Europe', america: 'America', ocean: 'Atlantic Ocean' }, court: 'COURTHOUSE', dates: ['1 Teves', '2 Teves', '3 Teves', '4 Teves', '5 Teves 5747'] },
+};

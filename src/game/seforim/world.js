@@ -359,6 +359,7 @@ export function build770(lang = 'he') {
   g.add(num, name);
   g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   g.userData.size = { W, H, D };
+  g.userData.nameSign = name;
   return g;
 }
 

@@ -1,0 +1,18 @@
+{
+  "name": "ה' טבת – מסע הספרים",
+  "short_name": "מסע הספרים",
+  "description": "משחק תלת-ממד לילדים על מסע ספריית חב\"ד – מליובאוויטש ועד 770 וה' טבת.",
+  "lang": "he",
+  "dir": "rtl",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#fbfaf7",
+  "theme_color": "#f59e0b",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

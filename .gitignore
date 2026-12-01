@@ -36,3 +36,4 @@ android-apk/build/
 *.p12
 *.jks
 *.keystore
+pwa/dist/

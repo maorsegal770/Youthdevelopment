@@ -216,6 +216,8 @@ export default function SeforimJourney({ appMode = false }) {
     gameRef.current?.start();
   };
 
+  // iPhone Safari has no element fullscreen; home-screen web apps are full screen already.
+  const canFullscreen = typeof document !== 'undefined' && !!document.fullscreenEnabled;
   const fullscreen = () => {
     if (document.fullscreenElement) document.exitFullscreen();
     else wrapRef.current?.requestFullscreen?.();
@@ -273,9 +275,11 @@ export default function SeforimJourney({ appMode = false }) {
               <button onClick={() => gameRef.current?.togglePause()} className="rounded-xl bg-black/50 p-2.5 text-white" aria-label={t.paused}>
                 {st === 'paused' ? <Play className="w-5 h-5" /> : <Pause className="w-5 h-5" />}
               </button>
-              <button onClick={fullscreen} className="rounded-xl bg-black/50 p-2.5 text-white" aria-label="fullscreen">
-                <Maximize2 className="w-5 h-5" />
-              </button>
+              {canFullscreen && (
+                <button onClick={fullscreen} className="rounded-xl bg-black/50 p-2.5 text-white" aria-label="fullscreen">
+                  <Maximize2 className="w-5 h-5" />
+                </button>
+              )}
             </div>
           </div>
         )}

@@ -1,6 +1,6 @@
 import React from 'react';
 import { NavLink } from 'react-router-dom';
-import { LayoutDashboard, Users, Lightbulb, Target, MessageCircle, Mic, Hammer, MapPin } from 'lucide-react';
+import { LayoutDashboard, Users, Lightbulb, Target, MessageCircle, Mic, Hammer, MapPin, Gamepad2 } from 'lucide-react';
 
 const NAV = [
   { to: '/', label: 'דשבורד', icon: LayoutDashboard, end: true },
@@ -11,6 +11,7 @@ const NAV = [
   { to: '/podcast', label: 'פודקאסט', icon: Mic },
   { to: '/projects', label: 'פרויקטים', icon: Hammer },
   { to: '/tours', label: 'סיורים', icon: MapPin },
+  { to: '/game', label: 'אי הניצוצות', icon: Gamepad2 },
 ];
 
 export default function Sidebar({ onNavigate }) {

@@ -184,7 +184,7 @@ export class SeforimGame {
     s.add(sun, sun.target);
     this.sun = sun;
 
-    this.water = new THREE.Mesh(new THREE.PlaneGeometry(1200, 1200), new THREE.MeshStandardMaterial({ color: 0x1e6fb8, roughness: 0.35, metalness: 0.15, transparent: true, opacity: 0.92 }));
+    this.water = new THREE.Mesh(new THREE.PlaneGeometry(1200, 1200), new THREE.MeshStandardMaterial({ color: 0x1e6fb8, roughness: 0.45, metalness: 0.1, envMapIntensity: 0.2, transparent: true, opacity: 0.92 }));
     this.water.rotation.x = -Math.PI / 2;
     this.water.visible = false;
     s.add(this.water);
@@ -409,6 +409,9 @@ export class SeforimGame {
     this.skyUniforms.mid.value.set(s.mid);
     this.skyUniforms.bottom.value.set(s.bottom);
     this.scene.fog.color.set(s.fog);
+    this.scene.fog.near = 60;
+    this.scene.fog.far = 220;
+    this.skyUniforms.sunDir.value.set(-0.4, 0.5, 0.7).normalize();
     this.sun.intensity = s.sun;
     this.hemi.intensity = s.hemi * 0.8;
     this.scene.environmentIntensity = s.env ?? 0.45;
@@ -670,6 +673,95 @@ export class SeforimGame {
     L.highBooks.push({ x, y: y0 + top, z });
   }
 
+  // ---------------------------------------------------------------- ship: steering stage
+  startSteer() {
+    const L = this.L;
+    L.phase = 'steer';
+    L.voyage = 0;
+    L.steer = 0;
+    L.steerV = 0;
+    L.hits = 0;
+    L.bergs = [];
+    L.spawnT = 1.5;
+    L.shake = 0;
+    this.teleportPlayer({ x: 0, y: 0, z: -10.5 });
+    this.heroYaw = 0;
+    L.objectives = [{ key: 'voyage', have: 0, need: 100 }, { key: 'hits', have: 0, need: 0 }];
+    this.setGravity(0, -20, 0);
+    this.scene.fog.near = 140;
+    this.scene.fog.far = 360;
+    this.skyUniforms.sunDir.value.set(-0.3, 0.45, -0.85).normalize(); // sun behind the ship: no glare ahead
+    this.onEvent({ type: 'toast', key: 'takeHelm' });
+    this.sfx.tone({ freq: 330, to: 660, dur: 0.4, type: 'triangle', gain: 0.1 });
+    this.emitHud(true);
+  }
+
+  updateSteer(dt, ix) {
+    const L = this.L;
+    const VOYAGE_SECONDS = 45;
+    const SPEED = 16;
+    // steering: the ship slides sideways, the sea and the icebergs stream past
+    L.steerV += (ix * 9 - L.steerV) * Math.min(1, dt * 3);
+    L.steer = THREE.MathUtils.clamp(L.steer + L.steerV * dt, -14, 14);
+    L.voyage = Math.min(1, L.voyage + dt / VOYAGE_SECONDS);
+    L.objectives[0].have = Math.round(L.voyage * 100);
+    L.spawnT -= dt;
+    if (L.spawnT <= 0 && L.voyage < 0.94) {
+      L.spawnT = Math.max(0.9, 2.2 - L.voyage * 1.3);
+      const r = rand(3.5, 5.5);
+      const mesh = new THREE.Mesh(
+        new THREE.IcosahedronGeometry(r, 1),
+        new THREE.MeshStandardMaterial({ color: 0xbfe0ff, emissive: 0x3b82f6, emissiveIntensity: 0.25, roughness: 0.3, flatShading: true }),
+      );
+      mesh.scale.set(1, rand(0.9, 1.5), 1);
+      mesh.castShadow = true;
+      this.add(mesh);
+      // aim some icebergs at the ship so steering matters
+      const rel = Math.random() < 0.55 ? L.steer + rand(-4, 4) : rand(-20, 20);
+      L.bergs.push({ mesh, rel, z: 110, r, hit: false, phase: Math.random() * 6 });
+    }
+    for (const b of L.bergs) {
+      b.z -= SPEED * dt;
+      b.mesh.position.set(b.rel - L.steer, -2.2 + Math.sin(this.time + b.phase) * 0.3, b.z);
+      b.mesh.rotation.y += dt * 0.1;
+      if (!b.hit && b.z < 16 && b.z > -18 && Math.abs(b.rel - L.steer) < 6.5 + b.r * 0.6) {
+        b.hit = true;
+        L.hits += 1;
+        L.objectives[1].have = L.hits;
+        L.shake = 0.6;
+        this.sfx.hit();
+        this.particles.emit({ x: b.rel - L.steer, y: 0, z: Math.min(14, b.z), count: 60, speed: 6, up: 4, color: 0xe0f2fe, size: 0.5, life: 1, gravity: 10 });
+        this.onEvent({ type: 'toast', key: 'iceberg' });
+      }
+      b.mesh.visible = b.z > -40;
+    }
+    // foam rushing past the hull
+    for (let i = 0; i < 3; i++) {
+      const side = Math.random() < 0.5 ? -7.4 : 7.4;
+      this.particles.emit({ x: side, y: -1.9, z: rand(-16, 16), count: 1, speed: 0.5, up: 0.6, color: 0xffffff, size: 0.55, life: 0.8, gravity: 1, drag: 0.5 });
+    }
+    // keep physics ticking (the hero stands at the helm)
+    this.v3.Set(0, -1, 0);
+    this.bi.SetLinearVelocity(this.player.GetID(), this.v3);
+    this.jolt.Step(dt, 1);
+    const np = this.player.GetPosition();
+    this.hero.group.position.set(np.GetX(), np.GetY() - R, np.GetZ());
+    this.hero.group.rotation.y = 0;
+    this.hero.play('holding-both', 0.3);
+    // camera: high behind the stern, banking with the turn
+    L.shake = Math.max(0, L.shake - dt);
+    const sh = L.shake * 0.6;
+    this.camera.position.set(8 + rand(-sh, sh) - L.steerV * 0.3, 17 + rand(-sh, sh), -30);
+    this.camera.up.set(0, 1, 0);
+    this.camera.lookAt(-2, -2, 40);
+    this.camera.rotateZ(-L.steerV * 0.012);
+    this.sun.position.set(-20, 45, -40);
+    this.sun.target.position.set(0, 0, 0);
+    this.water.position.y = -2.2 + Math.sin(this.time * 1.4) * 0.15;
+    if (L.isDone()) this.complete();
+    this.emitHud();
+  }
+
   updateLifts(dt) {
     for (const lf of this.L.lifts || []) {
       lf.t += dt;
@@ -797,7 +889,10 @@ export class SeforimGame {
     L.lost = 0;
     L.factAt = [1, 3, 5];
     L.objectives = [{ key: 'saved', have: 0, need: spots.length }, { key: 'lost', have: 0, need: 0 }];
-    L.isDone = () => L.saved + L.lost >= spots.length;
+    L.crateTotal = spots.length;
+    L.phase = 'crates';
+    // after the crates are handled, the player takes the helm and steers to America
+    L.isDone = () => L.phase === 'steer' && L.voyage >= 1;
   }
 
   // ---------------------------------------------------------------- 4: 770
@@ -1093,7 +1188,10 @@ export class SeforimGame {
   complete() {
     const L = this.L;
     let stars;
-    if (L.ship) stars = L.saved >= 8 ? 3 : L.saved >= 5 ? 2 : 1;
+    if (L.ship) {
+      const score = L.saved - (L.hits || 0) * 1.5;
+      stars = score >= 7 ? 3 : score >= 4 ? 2 : 1;
+    }
     else {
       const par = PAR_TIME[L.id] || 200;
       stars = L.time < par ? 3 : L.time < par * 1.7 ? 2 : 1;
@@ -1216,6 +1314,11 @@ export class SeforimGame {
     if (len > 1) { ix /= len; iz /= len; }
     const fx = -Math.sin(this.camYaw), fz = -Math.cos(this.camYaw);
     const dx = fx * iz - fz * ix, dz = fz * iz + fx * ix;
+    if (L.ship && L.phase === 'crates' && L.saved + L.lost >= L.crateTotal) this.startSteer();
+    if (L.phase === 'steer') {
+      this.updateSteer(dt, ix);
+      return;
+    }
 
     const p = this.player.GetPosition();
     const px = p.GetX(), py = p.GetY(), pz = p.GetZ();

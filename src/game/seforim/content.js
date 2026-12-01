@@ -154,7 +154,7 @@ export const CHAPTERS = [
       he: 'הארגזים בדרך לאמריקה! הגלים מטלטלים את האונייה והארגזים מחליקים. דחפו אותם אל פתח הבטן של האונייה לפני שייפלו למים!',
       en: 'The crates are on their way to America! The waves rock the ship and the crates slide around. Push them into the ship\'s hold before they fall into the sea!',
     },
-    goal: { he: 'הצילו כמה שיותר ארגזים', en: 'Save as many crates as you can' },
+    goal: { he: 'הצילו כמה שיותר ארגזים – ואז נווטו את האונייה בין הקרחונים עד אמריקה', en: 'Save as many crates as you can – then steer the ship between the icebergs to America' },
     facts: [
       { he: 'הוצאת הספרים מאירופה בזמן המלחמה הייתה עבודה קשה מאוד.', en: 'Getting the books out of Europe during the war was very hard work.' },
       { he: 'אגודת חסידי חב"ד בארצות הברית ביקשה מממשלת אמריקה לעזור בהצלת הספרים.', en: 'Agudas Chassidei Chabad in America asked the US government to help rescue the books.' },
@@ -314,4 +314,6 @@ export const TOASTS = {
   loaded: { he: 'כרך {v} עלה לרכבת! 🚂', en: 'Volume {n} is on the train! 🚂' },
   hurry: { he: 'הרכבת עומדת לצאת – מהרו! ⏱', en: 'The train is about to leave – hurry! ⏱' },
   trainWaits: { he: 'הרכבת מחכה לכם – אפשר להמשיך 🙂', en: 'The train will wait for you – keep going 🙂' },
+  takeHelm: { he: 'עכשיו להגה! נווטו לאמריקה והתחמקו מהקרחונים ⛵', en: 'Now take the wheel! Steer to America and dodge the icebergs ⛵' },
+  iceberg: { he: 'אוי, קרחון! היזהרו 🧊', en: 'Oops, an iceberg! Careful 🧊' },
 };

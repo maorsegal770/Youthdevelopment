@@ -440,7 +440,7 @@ export function buildShipHull(L = 34, W = 14) {
   stripe.position.y = -1.9;
   g.add(hull, stripe);
   // bridge + funnel at the stern
-  const bridge = new THREE.Mesh(new THREE.BoxGeometry(8, 4, 5), new THREE.MeshStandardMaterial({ color: 0xf1f5f9 }));
+  const bridge = new THREE.Mesh(new THREE.BoxGeometry(8, 4, 5), new THREE.MeshStandardMaterial({ color: 0xc9ced6, roughness: 0.8 }));
   bridge.position.set(0, 2, -L / 2 + 3);
   const funnel = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.1, 4, 14), redMat);
   funnel.position.set(0, 6, -L / 2 + 3);

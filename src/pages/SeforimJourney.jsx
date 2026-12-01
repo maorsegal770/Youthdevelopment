@@ -13,6 +13,8 @@ const OBJECTIVE_LABELS = {
   camera: { he: 'מצלמה נסתרת', en: 'Hidden camera' },
   returned: { he: 'ספרים שהוחזרו למדף', en: 'Books back on the shelf' },
   stars: { he: 'כוכבים', en: 'Stars' },
+  voyage: { he: 'הדרך לאמריקה (%)', en: 'Way to America (%)' },
+  hits: { he: 'פגיעות בקרחונים', en: 'Iceberg bumps' },
 };
 
 const DEFAULT_PROGRESS = { unlocked: 1, stars: {}, hero: 'boy', lang: 'he', quizDone: false, introSeen: false, narration: true };

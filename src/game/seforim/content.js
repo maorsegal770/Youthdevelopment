@@ -377,3 +377,23 @@ export const DIALOGUE = {
     ],
   },
 };
+
+// Heroes unlocked by total stars.
+export const HEROES = [
+  { id: 'boy', icon: '👦', stars: 0, name: { he: 'ילד', en: 'Boy' } },
+  { id: 'girl', icon: '👧', stars: 0, name: { he: 'ילדה', en: 'Girl' } },
+  { id: 'boy2', icon: '🧒', stars: 4, name: { he: 'יוסי', en: 'Yossi' } },
+  { id: 'girl2', icon: '👩‍🦰', stars: 7, name: { he: 'חנה', en: 'Chana' } },
+  { id: 'chassid', icon: '🎩', stars: 11, name: { he: 'החסיד', en: 'The Chassid' } },
+];
+
+// Powers unlocked by finishing chapters.
+export const POWERS = [
+  { id: 'doubleJump', after: 'lubavitch', icon: '🦘', name: { he: 'קפיצה כפולה', en: 'Double jump' }, text: { he: 'לחצו קפיצה שוב באוויר!', en: 'Press jump again in the air!' } },
+  { id: 'runner', after: 'otwock', icon: '👟', name: { he: 'נעלי ריצה', en: 'Running shoes' }, text: { he: 'עכשיו אתם רצים מהר יותר.', en: 'Now you run faster.' } },
+];
+
+export const EXTRA_UI = {
+  he: { album: 'אלבום הקלפים', cards: 'קלפים', locked: 'נעול', needStars: 'צריך {n} ⭐', newPower: 'כוח חדש!', powers: 'הכוחות שלי', back: 'חזרה' },
+  en: { album: 'Card album', cards: 'Cards', locked: 'Locked', needStars: 'Needs {n} ⭐', newPower: 'New power!', powers: 'My powers', back: 'Back' },
+};

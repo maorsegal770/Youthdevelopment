@@ -93,6 +93,7 @@ export class SeforimGame {
     this.music = new Music(this.sfx);
     this.L = null;
     this.characterKind = 'boy';
+    this.powers = {};
     this.hudTimer = 0;
   }
 
@@ -1686,7 +1687,7 @@ export class SeforimGame {
     const gap = py - R - L.heightAt(px, pz);
     const grounded = gap < 0.25 || (Math.abs(vy) < 0.3 && Math.abs(this.prevVy) < 0.3);
     this.prevVy = vy;
-    const speed = k.has('shift') ? 8 : 6;
+    const speed = (k.has('shift') ? 8 : 6) + (this.powers.runner ? 1.6 : 0);
     const blend = Math.min(1, (grounded ? 10 : 6) * dt);
     if (len > 0.05) {
       vx += (dx * speed - vx) * blend;
@@ -1695,7 +1696,12 @@ export class SeforimGame {
       vx *= 1 - Math.min(1, 8 * dt);
       vz *= 1 - Math.min(1, 8 * dt);
     }
-    if (this.input.jumpQueued && grounded) {
+    if (grounded) this.airJumps = this.powers.doubleJump ? 1 : 0;
+    if (this.input.jumpQueued && (grounded || this.airJumps > 0)) {
+      if (!grounded) {
+        this.airJumps -= 1;
+        this.particles.emit({ x: px, y: py - R, z: pz, count: 24, speed: 4, color: 0x93c5fd, size: 0.35, life: 0.5, gravity: 2 });
+      }
       vy = 8.5;
       this.sfx.jump();
       this.particles.emit({ x: px, y: py - R, z: pz, count: 12, speed: 3, color: 0xffffff, size: 0.3, life: 0.4, gravity: 5, up: 1 });

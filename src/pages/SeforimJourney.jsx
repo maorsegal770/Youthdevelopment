@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { BookOpen, Home, Maximize2, Pause, Play, Volume2, VolumeX, Star, Lock, RotateCcw, RotateCw, Languages } from 'lucide-react';
 import { SeforimGame } from '@/game/seforim/SeforimGame';
-import { UI, CHAPTERS, QUIZ, SHOP_BOOKS, SHOP_TIPS, INTRO_SCENES, INTRO_UI, TOASTS, CLUES, CLUE_UI, RHYTHM_UI } from '@/game/seforim/content';
+import { UI, CHAPTERS, QUIZ, SHOP_BOOKS, SHOP_TIPS, INTRO_SCENES, INTRO_UI, TOASTS, CLUES, CLUE_UI, RHYTHM_UI, HEROES, POWERS, EXTRA_UI } from '@/game/seforim/content';
 import Joystick from '@/components/game/Joystick';
 
 const STORE_KEY = 'seforim-journey-v1';
@@ -20,7 +20,9 @@ const OBJECTIVE_LABELS = {
   days: { he: 'ימי שמחה', en: 'Days of joy' },
 };
 
-const DEFAULT_PROGRESS = { unlocked: 1, stars: {}, hero: 'boy', lang: 'he', quizDone: false, introSeen: false, narration: true };
+const DEFAULT_PROGRESS = { unlocked: 1, stars: {}, hero: 'boy', lang: 'he', quizDone: false, introSeen: false, narration: true, cards: [] };
+
+const powersFor = (stars) => Object.fromEntries(POWERS.map((p) => [p.id, !!stars[p.after]]));
 
 const introAudioUrl = (lang, i) => `${import.meta.env.BASE_URL}intro/intro_${lang}_${String(i + 1).padStart(2, '0')}.mp3`;
 
@@ -111,9 +113,29 @@ export default function SeforimJourney({ appMode = false }) {
     const game = new SeforimGame(mountRef.current, {
       onHud: setHud,
       onEvent: (e) => {
-        if (e.type === 'fact' || e.type === 'clues') setFact(e);
+        if (e.type === 'fact' || e.type === 'clues') {
+          setFact(e);
+          const idx = e.type === 'clues' ? e.factIndex : e.index;
+          const key = `${e.chapter}:${idx}`;
+          setProgress((p) => {
+            if ((p.cards || []).includes(key)) return p;
+            const next = { ...p, cards: [...(p.cards || []), key] };
+            saveProgress(next);
+            return next;
+          });
+        }
         if (e.type === 'say') setSay(e.text ? e : null);
-        if (e.type === 'complete') setResult(e);
+        if (e.type === 'complete') {
+          setResult(e);
+          // finishing a chapter completes its page in the album
+          const ch = CHAPTERS.find((c) => c.id === e.chapter);
+          setProgress((p) => {
+            const keys = (ch?.facts || []).map((_, i) => `${e.chapter}:${i}`);
+            const next = { ...p, cards: [...new Set([...(p.cards || []), ...keys])] };
+            saveProgress(next);
+            return next;
+          });
+        }
         if (e.type === 'toast') {
           setToast({ ...e, id: Date.now() });
           clearTimeout(toastTimer.current);
@@ -125,6 +147,7 @@ export default function SeforimJourney({ appMode = false }) {
     if (import.meta.env.DEV) window.__seforimGame = game;
     const initial = loadProgress();
     game.setCharacter(initial.hero);
+    game.powers = powersFor(initial.stars || {});
     game.init()
       .then(() => game.loadChapter('lubavitch', { lang: initial.lang }))
       .catch((e) => { console.error(e); setError(e?.code === 'webgl' ? 'webgl' : e?.message || String(e)); });
@@ -217,10 +240,16 @@ export default function SeforimJourney({ appMode = false }) {
     }
   };
 
-  const finishChapter = () => {
+  const recordResult = () => {
     const idx = CHAPTERS.findIndex((c) => c.id === result.chapter);
     const stars = { ...progress.stars, [result.chapter]: Math.max(progress.stars[result.chapter] || 0, result.stars) };
     update({ stars, unlocked: Math.max(progress.unlocked, idx + 2) });
+    if (gameRef.current) gameRef.current.powers = powersFor(stars);
+    return idx;
+  };
+
+  const finishChapter = () => {
+    const idx = recordResult();
     openChapter(idx + 1);
   };
 
@@ -364,17 +393,22 @@ export default function SeforimJourney({ appMode = false }) {
                 <p className="text-muted-foreground">{t.subtitle}</p>
                 <div>
                   <p className="font-semibold mb-2">{t.chooseHero}</p>
-                  <div className="grid grid-cols-2 gap-3">
-                    {['boy', 'girl'].map((h) => (
-                      <button
-                        key={h}
-                        onClick={() => { update({ hero: h }); gameRef.current?.setCharacter(h); }}
-                        className={`rounded-2xl border-2 p-3 text-lg font-bold transition ${progress.hero === h ? 'border-amber-500 bg-amber-50 dark:bg-amber-950' : 'border-transparent bg-muted'}`}
-                      >
-                        <div className="text-4xl">{h === 'boy' ? '👦' : '👧'}</div>
-                        {t[h]}
-                      </button>
-                    ))}
+                  <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
+                    {HEROES.map((h) => {
+                      const locked = totalStars < h.stars;
+                      return (
+                        <button
+                          key={h.id}
+                          disabled={locked}
+                          onClick={() => { update({ hero: h.id }); gameRef.current?.setCharacter(h.id); }}
+                          className={`rounded-2xl border-2 p-2 text-sm font-bold transition ${progress.hero === h.id ? 'border-amber-500 bg-amber-50 dark:bg-amber-950' : 'border-transparent bg-muted'} ${locked ? 'opacity-50' : ''}`}
+                        >
+                          <div className="text-3xl">{locked ? '🔒' : h.icon}</div>
+                          {h.name[lang]}
+                          {locked && <div className="text-[10px] font-normal">{EXTRA_UI[lang].needStars.replace('{n}', h.stars)}</div>}
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
                 <BigButton onClick={() => (progress.introSeen ? setScreen('map') : playIntro())} disabled={st === 'loading' && !hud.chapter}>
@@ -409,10 +443,13 @@ export default function SeforimJourney({ appMode = false }) {
                 </div>
                 <div className="flex justify-center gap-4">
                   <button className="text-sm font-semibold text-amber-700 dark:text-amber-400 underline" onClick={playIntro}>🎬 {INTRO_UI[lang].watchIntro}</button>
-                  <button className="text-xs text-muted-foreground underline" onClick={() => { update({ unlocked: 1, stars: {}, quizDone: false }); }}>{t.restart}</button>
+                  <button className="text-sm font-semibold text-indigo-700 dark:text-indigo-300 underline" onClick={() => setScreen('album')}>🃏 {EXTRA_UI[lang].album} ({(progress.cards || []).length})</button>
+                  <button className="text-xs text-muted-foreground underline" onClick={() => { update({ unlocked: 1, stars: {}, quizDone: false, cards: [] }); if (gameRef.current) gameRef.current.powers = {}; }}>{t.restart}</button>
                 </div>
               </Card>
             );
+          } else if (screen === 'album') {
+            content = <Album lang={lang} cards={progress.cards || []} stars={progress.stars} onBack={() => setScreen('map')} />;
           } else if (screen === 'quiz') {
             content = <Quiz lang={lang} t={t} onDone={() => { update({ quizDone: true }); openChapter(CHAPTERS.findIndex((c) => c.id === 'celebration'), { quizDone: true }); }} />;
           } else if (screen === 'shop') {
@@ -496,6 +533,13 @@ export default function SeforimJourney({ appMode = false }) {
                 <div className="text-5xl">🎉</div>
                 <h2 className="text-2xl font-extrabold">{t.complete}</h2>
                 <Stars n={result.stars} size="w-10 h-10" />
+                {POWERS.filter((p) => p.after === result.chapter && !progress.stars[result.chapter]).map((p) => (
+                  <div key={p.id} className="rounded-2xl bg-gradient-to-l from-sky-100 to-indigo-100 dark:from-sky-950 dark:to-indigo-950 p-3">
+                    <div className="text-xs font-bold text-indigo-600">{EXTRA_UI[lang].newPower}</div>
+                    <div className="text-lg font-extrabold">{p.icon} {p.name[lang]}</div>
+                    <div className="text-sm">{p.text[lang]}</div>
+                  </div>
+                ))}
                 {result.chapter === 'ship' && (
                   <div className="space-y-1">
                     <p className="font-bold">{lang === 'he' ? `הצלתם ${result.saved} ארגזים!` : `You saved ${result.saved} crates!`}</p>
@@ -503,7 +547,7 @@ export default function SeforimJourney({ appMode = false }) {
                   </div>
                 )}
                 <BigButton onClick={finishChapter} color="from-emerald-400 to-teal-500">{t.nextChapter} {lang === 'he' ? '←' : '→'}</BigButton>
-                <button onClick={() => { const idx = CHAPTERS.findIndex((c) => c.id === result.chapter); const stars = { ...progress.stars, [result.chapter]: Math.max(progress.stars[result.chapter] || 0, result.stars) }; update({ stars, unlocked: Math.max(progress.unlocked, idx + 2) }); setScreen('map'); }} className="text-sm text-muted-foreground flex items-center gap-1 mx-auto"><Home className="w-4 h-4" /> {t.backToMap}</button>
+                <button onClick={() => { recordResult(); setScreen('map'); }} className="text-sm text-muted-foreground flex items-center gap-1 mx-auto"><Home className="w-4 h-4" /> {t.backToMap}</button>
               </Card>
             );
           }
@@ -633,6 +677,43 @@ function IntroOverlay({ lang, t, idx, narration, onToggleNarration, onSkip }) {
         </div>
       )}
     </div>
+  );
+}
+
+function Album({ lang, cards, stars, onBack }) {
+  const ui = EXTRA_UI[lang];
+  const total = CHAPTERS.reduce((n, c) => n + c.facts.length, 0);
+  return (
+    <Card wide>
+      <h2 className="text-2xl font-bold">🃏 {ui.album}</h2>
+      <p className="font-semibold">{ui.cards}: <bdi>{cards.length}/{total}</bdi></p>
+      <div className="space-y-3 text-start">
+        {CHAPTERS.filter((c) => c.facts.length).map((c) => (
+          <div key={c.id}>
+            <div className="font-bold mb-1">{c.emoji} {c.title[lang]}</div>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+              {c.facts.map((f, i) => {
+                const have = cards.includes(`${c.id}:${i}`);
+                return (
+                  <div key={i} className={`rounded-xl p-2 text-xs leading-snug border-2 min-h-[4.5rem] ${have ? 'bg-amber-50 dark:bg-slate-800 border-amber-300' : 'bg-muted border-transparent text-muted-foreground flex items-center justify-center text-2xl'}`}>
+                    {have ? f[lang] : '❔'}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        ))}
+      </div>
+      <div className="rounded-2xl bg-muted p-3 text-start">
+        <div className="font-bold mb-1">{ui.powers}</div>
+        {POWERS.map((p) => (
+          <div key={p.id} className={stars[p.after] ? '' : 'opacity-50'}>
+            {stars[p.after] ? p.icon : '🔒'} <b>{p.name[lang]}</b> – {p.text[lang]}
+          </div>
+        ))}
+      </div>
+      <BigButton onClick={onBack} color="from-sky-400 to-indigo-500">{ui.back}</BigButton>
+    </Card>
   );
 }
 

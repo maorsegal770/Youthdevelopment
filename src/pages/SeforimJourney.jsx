@@ -28,14 +28,16 @@ const OBJECTIVE_LABELS = {
   days: { he: 'ימי שמחה', en: 'Days of joy' },
 };
 
-const DEFAULT_PROGRESS = { unlocked: 1, stars: {}, hero: 'boy', lang: 'he', quizDone: false, introSeen: false, narration: false, played: false, cards: [], style: 'gold' };
+const DEFAULT_PROGRESS = { unlocked: 1, stars: {}, hero: 'boy', lang: 'he', quizDone: false, introSeen: false, voiceOn: true, played: false, cards: [], style: 'gold' };
 
 // The game's art direction (chosen: golden sunset). Other styles stay available in styles.js.
 const ART_STYLE = 'gold';
 
 const powersFor = (stars) => Object.fromEntries(POWERS.map((p) => [p.id, !!stars[p.after]]));
 
-const introAudioUrl = (lang, i) => `${import.meta.env.BASE_URL}intro/intro_${lang}_${String(i + 1).padStart(2, '0')}.mp3`;
+// Recorded narration (ElevenLabs, voice "Bill"; see tools/make-narration.mjs). Bundled as separate files.
+const NARRATION = import.meta.glob('../game/seforim/narration/*.mp3', { eager: true, query: '?url', import: 'default' });
+const introAudioUrl = (lang, i) => NARRATION[`../game/seforim/narration/intro_${lang}_${String(i + 1).padStart(2, '0')}.mp3`] || '';
 
 function loadProgress() {
   try {
@@ -119,6 +121,7 @@ export default function SeforimJourney({ appMode = false, fullAccess = false }) 
   const [license, setLicense] = useState(() => (fullAccess ? { type: 'full' } : loadLicense()));
   const licensed = !!license;
   const lang = progress.lang;
+  const voiceOn = progress.voiceOn ?? true;
   const t = UI[lang];
   const dir = lang === 'he' ? 'rtl' : 'ltr';
 
@@ -241,10 +244,17 @@ export default function SeforimJourney({ appMode = false, fullAccess = false }) 
       speechDone = !speak(toSpoken(scene[lang], lang), lang, () => { speechDone = true; if (timerDone) next(); });
       begin(scene.dur);
     };
-    if (!progress.narration) begin(scene.dur);
+    if (!voiceOn) begin(scene.dur);
     else {
       audio = new Audio(introAudioUrl(lang, introIdx));
-      timers.push(setTimeout(useSpeech, 1500));
+      audio.preload = 'auto';
+      // warm up the next scene's recording while this one plays
+      if (introIdx + 1 < INTRO_SCENES.length) {
+        const nextAudio = new Audio(introAudioUrl(lang, introIdx + 1));
+        nextAudio.preload = 'auto';
+      }
+      // the recording is preferred; fall back to the device voice only if it really cannot load
+      timers.push(setTimeout(useSpeech, 5000));
       audio.addEventListener('loadedmetadata', () => {
         if (cancelled || started) return;
         audio.play().catch(() => {});
@@ -258,7 +268,7 @@ export default function SeforimJourney({ appMode = false, fullAccess = false }) 
       if (audio) { audio.pause(); audio.removeAttribute('src'); }
       window.speechSynthesis?.cancel();
     };
-  }, [screen, introIdx, lang, progress.narration, endIntro]);
+  }, [screen, introIdx, lang, voiceOn, endIntro]);
 
   const openChapter = async (index, { quizDone = progress.quizDone } = {}) => {
     const ch = CHAPTERS[index];
@@ -465,7 +475,7 @@ export default function SeforimJourney({ appMode = false, fullAccess = false }) 
         {(() => {
           let content = null;
           if (screen === 'intro' && !error) {
-            return <IntroOverlay lang={lang} t={t} idx={introIdx} narration={progress.narration} onToggleNarration={() => update({ narration: !progress.narration })} onSkip={endIntro} />;
+            return <IntroOverlay lang={lang} t={t} idx={introIdx} narration={voiceOn} onToggleNarration={() => update({ voiceOn: !voiceOn })} onSkip={endIntro} />;
           }
           if (error) {
             content = error === 'webgl' ? (

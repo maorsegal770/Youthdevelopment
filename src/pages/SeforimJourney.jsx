@@ -4,6 +4,13 @@ import { SeforimGame } from '@/game/seforim/SeforimGame';
 import { UI, CHAPTERS, QUIZ, SHOP_BOOKS, SHOP_TIPS, INTRO_SCENES, INTRO_UI, TOASTS, CLUES, CLUE_UI, RHYTHM_UI, HEROES, POWERS, EXTRA_UI, STORE_UI, FUNNEL_UI } from '@/game/seforim/content';
 import { STORE, decodeCode, loadLicense, saveLicense } from '@/game/seforim/license';
 import Joystick from '@/components/game/Joystick';
+import { STYLES, STYLE_UI } from '@/game/seforim/styles';
+import '@fontsource/frank-ruhl-libre/hebrew-900.css';
+import '@fontsource/frank-ruhl-libre/latin-900.css';
+import '@fontsource/suez-one/hebrew.css';
+import '@fontsource/suez-one/latin.css';
+import '@fontsource/amatic-sc/hebrew-700.css';
+import '@fontsource/amatic-sc/latin-700.css';
 
 const STORE_KEY = 'seforim-journey-v1';
 const OBJECTIVE_LABELS = {
@@ -21,7 +28,7 @@ const OBJECTIVE_LABELS = {
   days: { he: 'ימי שמחה', en: 'Days of joy' },
 };
 
-const DEFAULT_PROGRESS = { unlocked: 1, stars: {}, hero: 'boy', lang: 'he', quizDone: false, introSeen: false, narration: false, played: false, cards: [] };
+const DEFAULT_PROGRESS = { unlocked: 1, stars: {}, hero: 'boy', lang: 'he', quizDone: false, introSeen: false, narration: false, played: false, cards: [], style: 'classic' };
 
 const powersFor = (stars) => Object.fromEntries(POWERS.map((p) => [p.id, !!stars[p.after]]));
 
@@ -169,6 +176,7 @@ export default function SeforimJourney({ appMode = false, fullAccess = false }) 
     const initial = loadProgress();
     game.setCharacter(initial.hero);
     game.powers = powersFor(initial.stars || {});
+    game.styleName = initial.style || 'classic';
     game.init()
       .then(() => game.loadChapter('lubavitch', { lang: initial.lang }))
       .catch((e) => { console.error(e); setError(e?.code === 'webgl' ? 'webgl' : e?.message || String(e)); });
@@ -468,25 +476,36 @@ export default function SeforimJourney({ appMode = false, fullAccess = false }) 
           } else if (screen === 'title') {
             const fu = FUNNEL_UI[lang];
             const ready = !!hud.chapter;
+            const sty = progress.style || 'classic';
+            const ui = STYLE_UI[sty] || STYLE_UI.classic;
+            const pickStyle = (k) => { update({ style: k }); gameRef.current?.setStyle(k); };
             return (
-              <div className="absolute inset-0 flex flex-col justify-between bg-[linear-gradient(to_bottom,rgba(10,6,30,0.82)_0%,rgba(10,6,30,0.35)_30%,transparent_48%,transparent_62%,rgba(10,6,30,0.8)_100%)] animate-in fade-in duration-700">
-                <div className="flex justify-end p-3" dir="ltr">
-                  <button onClick={() => update({ lang: lang === 'he' ? 'en' : 'he' })} className="rounded-full bg-white/20 backdrop-blur text-white text-sm font-semibold px-3 py-1.5 border border-white/30 flex items-center gap-1.5">
+              <div className={`absolute inset-0 flex flex-col justify-between ${ui.overlay} animate-in fade-in duration-700`}>
+                <div className="flex justify-between items-start p-3 gap-2" dir="ltr">
+                  <div className="flex flex-wrap gap-1.5" dir={dir}>
+                    {Object.keys(STYLES).map((k) => (
+                      <button key={k} onClick={() => pickStyle(k)} className={`rounded-full text-xs font-bold px-2.5 py-1 border ${sty === k ? 'bg-white text-slate-900 border-white' : 'bg-black/30 text-white border-white/30 backdrop-blur'}`}>
+                        {STYLES[k].name[lang]}
+                      </button>
+                    ))}
+                  </div>
+                  <button onClick={() => update({ lang: lang === 'he' ? 'en' : 'he' })} className={`rounded-full backdrop-blur text-sm font-semibold px-3 py-1.5 border flex items-center gap-1.5 ${sty === 'paint' ? 'bg-[#3b2a1a]/80 text-white border-[#3b2a1a]' : 'bg-white/20 text-white border-white/30'}`}>
                     <Languages className="w-4 h-4" /> {t.lang}
                   </button>
                 </div>
                 <div className="text-center px-4 space-y-2 -mt-2 mb-auto">
-                  <div className="text-amber-200/90 font-bold tracking-wide text-sm md:text-base drop-shadow">{lang === 'he' ? "ה' טבת" : 'Hey Teves'}</div>
-                  <h2 className="text-5xl md:text-7xl font-black text-white drop-shadow-[0_6px_24px_rgba(0,0,0,0.6)] leading-none">
+                  <div className={`${ui.kicker} font-bold tracking-wide text-base md:text-lg drop-shadow`} style={{ fontFamily: ui.font }}>{lang === 'he' ? "ה' טבת" : 'Hey Teves'}</div>
+                  <h2 className={`${sty === 'paint' ? 'text-7xl md:text-8xl' : 'text-5xl md:text-7xl'} font-black ${ui.title} leading-none`} style={{ fontFamily: ui.font }}>
                     {lang === 'he' ? 'מסע הספרים' : 'The Journey of the Books'}
                   </h2>
-                  <p className="text-white/90 text-base md:text-xl font-medium drop-shadow">{fu.tagline}</p>
+                  <p className={`${ui.sub || 'text-white/90'} text-base md:text-xl font-medium drop-shadow`}>{fu.tagline}</p>
                 </div>
                 <div className="flex flex-col items-center gap-3 p-6 pb-8">
                   <button
                     onClick={() => (progress.played && progress.stars.lubavitch ? setScreen('map') : quickPlay())}
                     disabled={!ready}
-                    className="group relative rounded-full bg-gradient-to-b from-amber-300 to-orange-500 text-amber-950 font-black text-2xl md:text-3xl px-12 py-4 shadow-[0_10px_40px_rgba(251,191,36,0.55)] hover:scale-105 active:scale-95 transition disabled:opacity-80"
+                    className={`group relative rounded-full bg-gradient-to-b ${ui.button} font-black text-2xl md:text-3xl px-12 py-4 hover:scale-105 active:scale-95 transition disabled:opacity-80`}
+                    style={{ fontFamily: sty === 'classic' ? undefined : ui.font }}
                   >
                     {ready ? (
                       <span className="flex items-center gap-3"><Play className="w-7 h-7 fill-current" /> {progress.played && progress.stars.lubavitch ? fu.continue : fu.playNow}</span>
@@ -495,7 +514,7 @@ export default function SeforimJourney({ appMode = false, fullAccess = false }) 
                     )}
                     {ready && <span className="absolute -inset-1 rounded-full ring-4 ring-amber-200/50 animate-pulse pointer-events-none" />}
                   </button>
-                  <div className="flex gap-4 text-white/90 text-sm font-semibold">
+                  <div className={`flex gap-4 ${ui.links || 'text-white/90'} text-sm font-semibold`}>
                     <button onClick={playIntro} disabled={!ready} className="underline underline-offset-4">{fu.story}</button>
                     <button onClick={() => setScreen('map')} disabled={!ready} className="underline underline-offset-4">{fu.map}</button>
                   </div>

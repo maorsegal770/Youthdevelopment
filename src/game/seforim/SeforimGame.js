@@ -17,6 +17,7 @@ import { ParticleSystem } from '../particles';
 import { Sfx } from '../sfx';
 import { Music } from './music';
 import { DIALOGUE } from './content';
+import { STYLES } from './styles';
 import {
   buildTerrain, buildBook, buildGlow, buildStar, buildCamera,
   buildHouse, build770, buildBookshelf, buildTrain, buildShipHull, buildTree,
@@ -33,13 +34,39 @@ const PROP_MODELS = [
 
 // Gentle colour grade + vignette, applied before tone mapping.
 const GradeShader = {
-  uniforms: { tDiffuse: { value: null }, saturation: { value: 1.12 }, vignette: { value: 0.28 } },
+  uniforms: {
+    tDiffuse: { value: null }, saturation: { value: 1.12 }, vignette: { value: 0.28 },
+    tint: { value: new THREE.Vector3(1, 1, 1) }, outline: { value: 0 }, posterize: { value: 0 }, paper: { value: 0 },
+    texel: { value: new THREE.Vector2(1 / 1024, 1 / 1024) },
+  },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-  fragmentShader: `uniform sampler2D tDiffuse; uniform float saturation; uniform float vignette; varying vec2 vUv;
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float saturation; uniform float vignette; uniform vec3 tint;
+    uniform float outline; uniform float posterize; uniform float paper; uniform vec2 texel; varying vec2 vUv;
+    float lum(vec3 c){ return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
+    float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
     void main(){
       vec4 c = texture2D(tDiffuse, vUv);
-      float l = dot(c.rgb, vec3(0.2126, 0.7152, 0.0722));
-      c.rgb = mix(vec3(l), c.rgb, saturation);
+      if (posterize > 0.5) {
+        // soft watercolour bands: posterize luminance, keep hue
+        float l0 = lum(c.rgb) + 1e-4;
+        float lq = floor(l0 * posterize + 0.5) / posterize;
+        c.rgb *= mix(1.0, lq / l0, 0.55);
+      }
+      float l = lum(c.rgb);
+      c.rgb = mix(vec3(l), c.rgb, saturation) * tint;
+      if (outline > 0.5) {
+        // ink lines from a Sobel edge on luminance
+        vec2 t = texel * 1.4;
+        float tl = lum(texture2D(tDiffuse, vUv + vec2(-t.x, t.y)).rgb), tr = lum(texture2D(tDiffuse, vUv + vec2(t.x, t.y)).rgb);
+        float bl = lum(texture2D(tDiffuse, vUv + vec2(-t.x, -t.y)).rgb), br = lum(texture2D(tDiffuse, vUv + vec2(t.x, -t.y)).rgb);
+        float gx = (tr + br) - (tl + bl), gy = (tl + tr) - (bl + br);
+        float e = smoothstep(0.08, 0.3, length(vec2(gx, gy)));
+        c.rgb = mix(c.rgb, vec3(0.23, 0.16, 0.1), e * 0.75);
+      }
+      if (paper > 0.5) {
+        float g = hash(floor(vUv / texel / 2.0)) * 0.06 + hash(floor(vUv * 90.0)) * 0.05;
+        c.rgb = c.rgb * (0.96 + g) + vec3(0.02, 0.015, 0.0);
+      }
       float d = distance(vUv, vec2(0.5));
       c.rgb *= 1.0 - vignette * smoothstep(0.35, 0.85, d);
       gl_FragColor = c;
@@ -124,7 +151,8 @@ export class SeforimGame {
     this.composer.addPass(new RenderPass(this.scene, this.camera));
     this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.5, 0.45, 0.9);
     this.composer.addPass(this.bloom);
-    this.composer.addPass(new ShaderPass(GradeShader));
+    this.grade = new ShaderPass(GradeShader);
+    this.composer.addPass(this.grade);
     this.composer.addPass(new OutputPass());
     // image-based lighting from a procedural studio environment (no download)
     const pmrem = new THREE.PMREMGenerator(r);
@@ -157,20 +185,23 @@ export class SeforimGame {
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.particles?.setViewportHeight(h * this.renderer.getPixelRatio());
+    this.grade?.uniforms.texel.value.set(1 / (w * this.renderer.getPixelRatio()), 1 / (h * this.renderer.getPixelRatio()));
   }
 
   buildBaseScene() {
     const s = this.scene;
     this.skyUniforms = {
       top: { value: new THREE.Color() }, mid: { value: new THREE.Color() }, bottom: { value: new THREE.Color() },
-      sunDir: { value: new THREE.Vector3(-0.4, 0.5, 0.7).normalize() },
+      sunDir: { value: new THREE.Vector3(-0.4, 0.5, 0.7).normalize() }, stars: { value: 0 }, sunTint: { value: new THREE.Color(1, 0.85, 0.6) },
     };
     const sky = new THREE.Mesh(new THREE.SphereGeometry(500, 32, 16), new THREE.ShaderMaterial({
       side: THREE.BackSide, depthWrite: false, fog: false, uniforms: this.skyUniforms,
       vertexShader: 'varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-      fragmentShader: `uniform vec3 top; uniform vec3 mid; uniform vec3 bottom; uniform vec3 sunDir; varying vec3 vDir;
+      fragmentShader: `uniform vec3 top; uniform vec3 mid; uniform vec3 bottom; uniform vec3 sunDir; uniform float stars; uniform vec3 sunTint; varying vec3 vDir;
+        float hash(vec3 p){ return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
         void main(){ float h = vDir.y; vec3 c = mix(bottom, mid, smoothstep(-0.02, 0.25, h)); c = mix(c, top, smoothstep(0.25, 0.9, h));
-        float s = max(dot(normalize(vDir), sunDir), 0.0); c += vec3(1.0,0.85,0.6) * (pow(s, 500.0) * 3.0 + pow(s, 10.0) * 0.25);
+        float s = max(dot(normalize(vDir), sunDir), 0.0); c += sunTint * (pow(s, 500.0) * 3.0 + pow(s, 10.0) * 0.25);
+        if (stars > 0.0) { vec3 q = floor(normalize(vDir) * 260.0); float st = step(0.9965, hash(q)) * smoothstep(0.05, 0.4, h); c += vec3(st * stars * (0.6 + 0.8 * hash(q + 1.0))); }
         gl_FragColor = vec4(c, 1.0); }`,
     }));
     s.add(sky);
@@ -399,6 +430,7 @@ export class SeforimGame {
     if (this.disposed || this.L !== L) return;
     this.spawnPlayer();
     this.addQuestGiver();
+    this.applyStyleToLevel();
     this.camYaw = L.camYaw ?? Math.PI;
     this.camDist = L.cam?.dist ?? 9;
     this.camPitch = L.cam?.pitch ?? 0.38;
@@ -406,15 +438,55 @@ export class SeforimGame {
     this.setState('intro');
   }
 
+  setStyle(name) {
+    this.styleName = STYLES[name] ? name : 'classic';
+    if (this.L) {
+      this.applySky(this.L.skyName || 'day');
+      this.applyStyleToLevel();
+    }
+  }
+
+  /** Window glow and other per-level material tweaks for the current style. */
+  applyStyleToLevel() {
+    const st = STYLES[this.styleName] || {};
+    this.scene.traverse((o) => {
+      if (o.material?.name === 'window') o.material.emissiveIntensity = st.windows ?? 0.6;
+    });
+  }
+
   applySky(name) {
-    const s = SKIES[name];
+    if (this.L) this.L.skyName = name;
+    const style = STYLES[this.styleName];
+    const st = style?.sky && name !== 'sea' && name !== 'snow' ? style.sky : null;
+    const s = st ? { ...SKIES[name], ...st } : SKIES[name];
+    // post-processing grade + bloom
+    const gr = style?.grade || { saturation: 1.12, vignette: 0.28, tint: [1, 1, 1], outline: 0, posterize: 0, paper: 0 };
+    const u = this.grade.uniforms;
+    u.saturation.value = gr.saturation;
+    u.vignette.value = gr.vignette;
+    u.tint.value.set(...gr.tint);
+    u.outline.value = gr.outline;
+    u.posterize.value = gr.posterize;
+    u.paper.value = gr.paper;
+    const bl = style?.bloom || { strength: 0.5, threshold: 0.9, radius: 0.45 };
+    this.bloom.strength = bl.strength;
+    this.bloom.threshold = bl.threshold;
+    this.bloom.radius = bl.radius;
+    this.skyUniforms.stars.value = s.stars || 0;
+    this.skyUniforms.sunTint.value.set(st ? (st.sunColor ?? 0xffd99a) : 0xffd99a);
+    this.sun.color.set(st?.sunColor ?? 0xfff2dd);
+    this.hemi.color.set(st?.hemiSky ?? 0xcfe2ff);
+    this.hemi.groundColor.set(st?.hemiGround ?? 0x8a7055);
+    if (st?.sunDir) this.sunOffset = new THREE.Vector3(...st.sunDir).normalize().multiplyScalar(60);
+    else this.sunOffset = null;
     this.skyUniforms.top.value.set(s.top);
     this.skyUniforms.mid.value.set(s.mid);
     this.skyUniforms.bottom.value.set(s.bottom);
     this.scene.fog.color.set(s.fog);
     this.scene.fog.near = 60;
     this.scene.fog.far = 220;
-    this.skyUniforms.sunDir.value.set(-0.4, 0.5, 0.7).normalize();
+    this.skyUniforms.sunDir.value.set(...(st?.sunDir || [-0.4, 0.5, 0.7])).normalize();
+    if (st) { this.scene.fog.near = st.fogNear; this.scene.fog.far = st.fogFar; }
     this.sun.intensity = s.sun;
     this.hemi.intensity = s.hemi * 0.8;
     this.scene.environmentIntensity = s.env ?? 0.45;
@@ -1634,12 +1706,16 @@ export class SeforimGame {
         updateCinematic(this, dt);
       }
       else if (this.state === 'intro' || this.state === 'complete') {
-        this.camYaw += dt * 0.15;
-        this.updateCamera(dt, false, 14, 0.5);
+        this.camYaw += dt * 0.1;
+        this.updateCamera(dt, false, 15, 0.3);
+        // title framing: tilt up so the sky (sunset, stars) fills the top of the screen
+        const P = this.hero.group.position;
+        this.camera.lookAt(P.x, P.y + 4.5, P.z);
       } else this.updateCamera(dt);
       this.animate(dt);
     }
     this.hero?.update(dt);
+    this.styleParticles(dt);
     this.particles.update(dt);
     this.composer.render();
   };
@@ -2002,6 +2078,21 @@ export class SeforimGame {
     this.arrow.lookAt(target.x, P.y + 2.3, target.z);
   }
 
+  /** Ambient particles that carry the style: golden dust, fireflies or drifting petals. */
+  styleParticles(dt) {
+    const kind = STYLES[this.styleName]?.particles;
+    if (!kind || !this.L || !this.hero) return;
+    this._ambT = (this._ambT || 0) - dt;
+    if (this._ambT > 0) return;
+    this._ambT = 0.05;
+    const P = this.hero.group.position;
+    const x = P.x + (Math.random() - 0.5) * 30, z = P.z + (Math.random() - 0.5) * 30;
+    const y = (this.L.heightAt?.(x, z) ?? 0) + 0.5 + Math.random() * 4;
+    if (kind === 'dust') this.particles.emit({ x, y, z, count: 2, speed: 0.25, up: 0.1, color: 0xffd08a, size: 0.22, life: 4, drag: 0.3, colorVar: 0.2 });
+    else if (kind === 'fireflies') this.particles.emit({ x, y, z, count: 1, speed: 0.6, up: 0.2, color: 0xfff27a, size: 0.4, life: 3.5, drag: 0.4, colorVar: 0.1 });
+    else if (kind === 'petals') this.particles.emit({ x, y: y + 4, z, count: 1, speed: 0.4, color: [0xf9a8d4, 0xfde68a, 0xffffff][Math.floor(Math.random() * 3)], size: 0.35, life: 5, gravity: 0.35, drag: 0.6 });
+  }
+
   celebrate(dt) {
     const L = this.L;
     L.confetti -= dt;
@@ -2081,7 +2172,8 @@ export class SeforimGame {
       this.camera.position.y += (Math.random() - 0.5) * k;
     }
     if (L?.ship && this.state === 'playing') this.camera.rotateZ(-(L.tilt || 0) * 0.12);
-    this.sun.position.set(P.x - 30, P.y + 45, P.z + 35);
+    if (this.sunOffset) this.sun.position.set(P.x + this.sunOffset.x, P.y + this.sunOffset.y, P.z + this.sunOffset.z);
+    else this.sun.position.set(P.x - 30, P.y + 45, P.z + 35);
     this.sun.target.position.copy(P);
   }
 

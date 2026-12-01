@@ -269,6 +269,7 @@ export function buildHouse({ w = 5, d = 5, h = 3, wall = 0xd6b98c, roof = 0x8b3a
   const door = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.6, 0.1), new THREE.MeshStandardMaterial({ color: 0x5b3a1e }));
   door.position.set(0, 0.8, d / 2 + 0.02);
   const winMat = new THREE.MeshStandardMaterial({ color: 0xfff1a8, emissive: 0xffd36b, emissiveIntensity: 0.6 });
+  winMat.name = 'window';
   for (const x of [-w / 3, w / 3]) {
     const win = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.8, 0.1), winMat);
     win.position.set(x, h * 0.6, d / 2 + 0.02);

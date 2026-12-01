@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { BookOpen, Home, Maximize2, Pause, Play, Volume2, VolumeX, Star, Lock, RotateCcw, RotateCw, Languages } from 'lucide-react';
 import { SeforimGame } from '@/game/seforim/SeforimGame';
-import { UI, CHAPTERS, QUIZ, SHOP_BOOKS, SHOP_TIPS, INTRO_SCENES, INTRO_UI, TOASTS, CLUES, CLUE_UI, RHYTHM_UI, HEROES, POWERS, EXTRA_UI, STORE_UI, FUNNEL_UI } from '@/game/seforim/content';
+import { UI, CHAPTERS, QUIZ, SHOP_BOOKS, SHOP_TIPS, INTRO_SCENES, INTRO_UI, TOASTS, CLUES, CLUE_UI, RHYTHM_UI, HEROES, POWERS, EXTRA_UI, STORE_UI, FUNNEL_UI, toSpoken } from '@/game/seforim/content';
 import { STORE, decodeCode, loadLicense, saveLicense } from '@/game/seforim/license';
 import Joystick from '@/components/game/Joystick';
 import { STYLE_UI } from '@/game/seforim/styles';
@@ -238,7 +238,7 @@ export default function SeforimJourney({ appMode = false, fullAccess = false }) 
     };
     const useSpeech = () => {
       if (cancelled || started) return;
-      speechDone = !speak(scene[lang], lang, () => { speechDone = true; if (timerDone) next(); });
+      speechDone = !speak(toSpoken(scene[lang], lang), lang, () => { speechDone = true; if (timerDone) next(); });
       begin(scene.dur);
     };
     if (!progress.narration) begin(scene.dur);
@@ -659,7 +659,7 @@ export default function SeforimJourney({ appMode = false, fullAccess = false }) 
                 <div className="text-4xl">💡</div>
                 <h3 className="text-xl font-extrabold text-amber-600">{t.didYouKnow}</h3>
                 <p className="text-xl leading-relaxed font-medium">{text}</p>
-                <button onClick={() => speak(text, lang)} className="rounded-xl bg-muted px-4 py-2 text-sm font-semibold">🔊 {t.listen}</button>
+                <button onClick={() => speak(toSpoken(text, lang), lang)} className="rounded-xl bg-muted px-4 py-2 text-sm font-semibold">🔊 {t.listen}</button>
                 <BigButton onClick={dismissFact} color="from-sky-400 to-indigo-500">{t.gotIt}</BigButton>
               </Card>
             );

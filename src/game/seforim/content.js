@@ -167,10 +167,10 @@ export const CHAPTERS = [
     emoji: '🏛️',
     title: { he: '770', en: '770' },
     story: {
-      he: 'הספרים הגיעו ל-770! אבל אוי – ספרים התחילו להיעלם מהספרייה. מצאו את המצלמה הנסתרת, גלו איפה הספרים, והחזירו אותם למדף!',
-      en: 'The books arrived at 770! But oh no – books started disappearing from the library. Find the hidden camera, discover where the books are, and bring them back to the shelf!',
+      he: 'הספרים הגיעו ל-770! אבל אוי – ספרים התחילו להיעלם מהספרייה. היכנסו לספרייה, מצאו את המצלמה הנסתרת, גלו לפי הצילומים איפה הוסתרו הספרים – והחזירו אותם למדף!',
+      en: 'The books arrived at 770! But oh no – books started disappearing from the library. Go into the library, find the hidden camera, use its footage to discover where the books were hidden – and bring them back to the shelf!',
     },
-    goal: { he: 'מצאו את המצלמה והחזירו 6 ספרים לספרייה', en: 'Find the camera and return 6 books to the library' },
+    goal: { he: 'היכנסו ל-770, מצאו את המצלמה והחזירו 4 ספרים למדף', en: 'Enter 770, find the camera and return 4 books to the shelf' },
     facts: [
       { he: 'כשהספרים הגיעו לאמריקה, הם הוכנסו לבניין 770 – רובם בקומת הקרקע.', en: 'When the books reached America they were placed in 770 – most of them on the ground floor.' },
       { he: 'בשנת תשמ"ה הבחין הספרן שספרים חסרים בספרייה.', en: 'In 5745 (1985) the librarian noticed that books were missing.' },
@@ -316,4 +316,15 @@ export const TOASTS = {
   trainWaits: { he: 'הרכבת מחכה לכם – אפשר להמשיך 🙂', en: 'The train will wait for you – keep going 🙂' },
   takeHelm: { he: 'עכשיו להגה! נווטו לאמריקה והתחמקו מהקרחונים ⛵', en: 'Now take the wheel! Steer to America and dodge the icebergs ⛵' },
   iceberg: { he: 'אוי, קרחון! היזהרו 🧊', en: 'Oops, an iceberg! Careful 🧊' },
+};
+
+export const CLUES = {
+  clock: { icon: '🕰️', he: 'שעון', en: 'clock' },
+  armchair: { icon: '🪑', he: 'כורסה אדומה', en: 'red armchair' },
+  globe: { icon: '🌍', he: 'גלובוס', en: 'globe' },
+  lamp: { icon: '💡', he: 'מנורה', en: 'lamp' },
+};
+export const CLUE_UI = {
+  he: { title: 'מה המצלמה ראתה? 📹', text: 'בצילומים רואים איפה הוסתרו הספרים: ליד', hint: 'חפשו את המקומות האלה במבוך, והביאו כל ספר חזרה למדף בכניסה.' },
+  en: { title: 'What did the camera see? 📹', text: 'The footage shows where the books were hidden: next to the', hint: 'Find these places in the maze and bring each book back to the shelf at the entrance.' },
 };

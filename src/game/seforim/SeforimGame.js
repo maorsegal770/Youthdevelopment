@@ -900,32 +900,205 @@ export class SeforimGame {
     const L = this.L;
     this.applySky('day');
     this.buildStreet();
+    // the library inside 770 is a maze of bookshelves in its own area (x = 150)
+    this.buildLibraryMaze(150, 0);
     this.buildNav();
     L.spawn = this.navPoint(0, 22);
     L.camYaw = 0;
-    // bookshelf display by the entrance = return point
-    const shelf = buildBookshelf();
-    shelf.position.set(-6, 0, 4.2);
-    this.staticBox(-6, 1.5, 4.4, 2, 1.5, 0.45, { mesh: shelf, nav: false });
-    L.shelf = shelf;
-    L.shelfBooks = 0;
-    L.zoneShelf = this.addZone(-6, 0, 6.2, 2.2, 1.3, 'shelf', 0x60a5fa);
-    const camPoint = this.pickPoint({ minFromSpawn: 18, maxR: 38 });
-    L.cameraItem = this.addItem('camera', camPoint, { factIndex: 2, height: 1.3 });
-    const books = [];
-    const factOrder = [0, 1, 3, 4, 5, null];
-    for (let i = 0; i < 6; i++) {
-      const p = this.pickPoint({ minFromSpawn: 8, avoid: [...books, camPoint], spacing: 8, maxR: 40 });
-      if (!p) continue;
-      books.push(p);
-      this.addItem('book', p, { factIndex: factOrder[i], carry: true, hidden: true, colorIndex: i });
-    }
+    L.phase = 'street';
+    L.zoneDoor = this.addZone(0, 0, 4.7, 1.8, 0.9, 'door', 0x60a5fa);
     for (let i = 0; i < 9; i++) {
       const p = this.pickPoint({ minFromSpawn: 3, spacing: 0, maxR: 40 });
       if (p) this.addNpc(p, { look: ['passerby', 'passerbyW', 'chassid2'][i % 3], speed: rand(1.2, 1.9) });
     }
-    L.objectives = [{ key: 'camera', have: 0, need: 1 }, { key: 'returned', have: 0, need: books.length }];
-    L.isDone = () => L.objectives.every((o) => o.have >= o.need);
+    L.objectives = [{ key: 'door', have: 0, need: 1 }];
+    L.isDone = () => L.phase === 'maze' && L.objectives.find((o) => o.key === 'returned').have >= L.clues.length;
+  }
+
+  /** Bookshelf maze (recursive backtracker) with landmarks in the dead ends hiding the books. */
+  buildLibraryMaze(ox, oz) {
+    const L = this.L;
+    const C = 7, RW = 6, S = 4.5, H = 3.2, T = 0.5;
+    const W = C * S, D = RW * S;
+    const floor = new THREE.Mesh(new THREE.BoxGeometry(W + 2, 0.4, D + 2), new THREE.MeshStandardMaterial({ map: this.plankTexture(), roughness: 0.9 }));
+    floor.material.map.wrapS = floor.material.map.wrapT = THREE.RepeatWrapping;
+    floor.material.map.repeat.set(4, 4);
+    floor.receiveShadow = true;
+    floor.position.set(ox + W / 2, -0.2, oz + D / 2);
+    this.staticBox(ox + W / 2, -0.2, oz + D / 2, W / 2 + 1, 0.2, D / 2 + 1, { mesh: floor, nav: false, occlude: false });
+    // carve the maze
+    const hW = Array.from({ length: RW + 1 }, () => Array(C).fill(true)); // wall above row r, col c
+    const vW = Array.from({ length: RW }, () => Array(C + 1).fill(true)); // wall left of col c, row r
+    const seen = Array.from({ length: RW }, () => Array(C).fill(false));
+    const stack = [[0, 0]];
+    seen[0][0] = true;
+    while (stack.length) {
+      const [c, r] = stack[stack.length - 1];
+      const nb = [[c + 1, r], [c - 1, r], [c, r + 1], [c, r - 1]].filter(([a, b]) => a >= 0 && b >= 0 && a < C && b < RW && !seen[b][a]);
+      if (!nb.length) { stack.pop(); continue; }
+      const [nc, nr] = nb[Math.floor(Math.random() * nb.length)];
+      if (nc !== c) vW[r][Math.max(c, nc)] = false; else hW[Math.max(r, nr)][c] = false;
+      seen[nr][nc] = true;
+      stack.push([nc, nr]);
+    }
+    const mat = this.shelfWallMaterial();
+    const wall = (x, z, lx, lz) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(lx, H, lz), mat);
+      m.position.set(x, H / 2, z);
+      m.castShadow = m.receiveShadow = true;
+      this.staticBox(x, H / 2, z, lx / 2, H / 2, lz / 2, { mesh: m, nav: false, occlude: false });
+    };
+    for (let r = 0; r <= RW; r++) for (let c = 0; c < C; c++) if (hW[r][c]) wall(ox + c * S + S / 2, oz + r * S, S + T, T);
+    for (let r = 0; r < RW; r++) for (let c = 0; c <= C; c++) if (vW[r][c]) wall(ox + c * S, oz + r * S + S / 2, T, S + T);
+    const cc = (c, r) => ({ x: ox + c * S + S / 2, y: 0, z: oz + r * S + S / 2 });
+    const open = (c, r) => [
+      !vW[r][c + 1] && [1, 0], !vW[r][c] && [-1, 0], !hW[r + 1][c] && [0, 1], !hW[r][c] && [0, -1],
+    ].filter(Boolean);
+    // distances from the entrance cell
+    const dist = Array.from({ length: RW }, () => Array(C).fill(-1));
+    const q = [[0, 0]];
+    dist[0][0] = 0;
+    while (q.length) {
+      const [c, r] = q.shift();
+      for (const [dc, dr] of open(c, r)) {
+        if (dist[r + dr][c + dc] < 0) { dist[r + dr][c + dc] = dist[r][c] + 1; q.push([c + dc, r + dr]); }
+      }
+    }
+    const cells = [];
+    for (let r = 0; r < RW; r++) for (let c = 0; c < C; c++) cells.push({ c, r, d: dist[r][c], dead: open(c, r).length === 1 });
+    const far = cells.filter((k) => k.dead && k.d > 2).sort((a, b) => b.d - a.d);
+    for (const k of cells.sort((a, b) => b.d - a.d)) if (far.length < 4 && !far.includes(k) && k.d > 2) far.push(k);
+    const kinds = ['clock', 'armchair', 'globe', 'lamp'];
+    L.clues = [];
+    far.slice(0, 4).forEach((k, i) => {
+      const p = cc(k.c, k.r);
+      const [dc, dr] = open(k.c, k.r)[0] || [0, 1];
+      // landmark against the closed back wall, book in the middle of the cell
+      const lx = p.x - dc * 1.3, lz = p.z - dr * 1.3;
+      this.addLandmark(kinds[i], lx, lz, Math.atan2(dc, dr));
+      const item = this.addItem('book', p, { factIndex: [1, 3, 4, 5][i], carry: true, hidden: true, colorIndex: i });
+      item.noArrow = true;
+      item.clue = i;
+      L.clues.push(kinds[i]);
+    });
+    // the hidden camera, a few cells in, on top of a shelf
+    const camCell = cells.filter((k) => k.d >= 2 && k.d <= 4 && !far.slice(0, 4).includes(k))[0] || cells.find((k) => k.d === 1);
+    const cp = cc(camCell.c, camCell.r);
+    L.cameraItem = this.addItem('camera', cp, { height: 1.4 });
+    // entrance: the library shelf the books go back to
+    L.mazeStart = cc(0, 0);
+    const shelf = buildBookshelf();
+    shelf.position.set(L.mazeStart.x, 0, oz + T / 2 + 0.05);
+    this.add(shelf);
+    L.shelf = shelf;
+    L.shelfBooks = 0;
+    L.zoneShelf = this.addZone(L.mazeStart.x, 0, oz + 1.6, 1.8, 0.9, 'shelf', 0x60a5fa);
+  }
+
+  addLandmark(kind, x, z, rotY) {
+    const g = new THREE.Group();
+    const std = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.7, ...extra });
+    let half = [0.5, 0.5];
+    if (kind === 'clock') {
+      const body = new THREE.Mesh(new THREE.BoxGeometry(0.9, 2.5, 0.6), std(0x5b3417));
+      body.position.y = 1.25;
+      const face = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.05, 24), std(0xfff7e0));
+      face.rotation.x = Math.PI / 2;
+      face.position.set(0, 2.0, 0.31);
+      const hand1 = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.26, 0.02), std(0x111111));
+      hand1.position.set(0, 2.08, 0.34);
+      const hand2 = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.04, 0.02), std(0x111111));
+      hand2.position.set(0.08, 2.0, 0.34);
+      const pend = new THREE.Mesh(new THREE.SphereGeometry(0.12, 12, 8), std(0xd4af37, { metalness: 0.7, roughness: 0.3 }));
+      pend.position.set(0, 0.9, 0.31);
+      g.add(body, face, hand1, hand2, pend);
+      half = [0.45, 0.3];
+    } else if (kind === 'armchair') {
+      const red = std(0xb91c1c);
+      const seat = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.5, 1.1), red);
+      seat.position.y = 0.45;
+      const back = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.1, 0.3), red);
+      back.position.set(0, 1.0, -0.45);
+      for (const sx of [-0.62, 0.62]) {
+        const arm = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.75, 1.1), red);
+        arm.position.set(sx, 0.6, 0);
+        g.add(arm);
+      }
+      g.add(seat, back);
+      half = [0.75, 0.6];
+    } else if (kind === 'globe') {
+      const stand = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.3, 1.0, 12), std(0x7c4a1f));
+      stand.position.y = 0.5;
+      const ball = new THREE.Mesh(new THREE.SphereGeometry(0.55, 24, 16), std(0x2563eb, { roughness: 0.4 }));
+      ball.position.y = 1.5;
+      for (let i = 0; i < 5; i++) {
+        const land = new THREE.Mesh(new THREE.SphereGeometry(0.2 + Math.random() * 0.12, 10, 8), std(0x16a34a));
+        const a = i * 1.3, b = (i % 3) * 0.6 - 0.4;
+        land.position.set(Math.cos(a) * Math.cos(b) * 0.42, 1.5 + Math.sin(b) * 0.42, Math.sin(a) * Math.cos(b) * 0.42);
+        land.scale.set(1, 0.6, 1);
+        g.add(land);
+      }
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.66, 0.03, 8, 32), std(0xd4af37, { metalness: 0.8, roughness: 0.3 }));
+      ring.position.y = 1.5;
+      g.add(stand, ball, ring);
+      half = [0.4, 0.4];
+    } else {
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.12, 1.9, 10), std(0x1f2937, { metalness: 0.5 }));
+      pole.position.y = 0.95;
+      const shade = new THREE.Mesh(new THREE.ConeGeometry(0.5, 0.55, 20, 1, true), std(0xfde68a, { emissive: 0xfbbf24, emissiveIntensity: 1.6, side: THREE.DoubleSide }));
+      shade.position.y = 2.05;
+      const bulb = new THREE.PointLight(0xffd27a, 10, 7, 1.8);
+      bulb.position.y = 1.85;
+      g.add(pole, shade, bulb);
+      half = [0.35, 0.35];
+    }
+    g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+    g.position.set(x, 0, z);
+    g.rotation.y = rotY;
+    this.staticBox(x, 0.8, z, half[0], 0.8, half[1], { rotY, mesh: g, nav: false, occlude: false });
+  }
+
+  /** Bookshelf wall texture: two rows of spines with gold bands. */
+  shelfWallMaterial() {
+    const c = document.createElement('canvas');
+    c.width = 512; c.height = 256;
+    const g = c.getContext('2d');
+    g.fillStyle = '#6b3f1d'; g.fillRect(0, 0, 512, 256);
+    const colors = ['#4a1414', '#1c2742', '#16301f', '#3a2416', '#2b1b10', '#5b1a1a', '#1e3a5f'];
+    for (const y0 of [12, 136]) {
+      let x = 6;
+      while (x < 500) {
+        const w = 14 + Math.random() * 12, h = 96 + Math.random() * 18;
+        g.fillStyle = colors[Math.floor(Math.random() * colors.length)];
+        g.fillRect(x, y0 + (110 - h), w, h);
+        g.fillStyle = '#d4af37';
+        g.fillRect(x + 2, y0 + (110 - h) + 10, w - 4, 3);
+        g.fillRect(x + 2, y0 + 100, w - 4, 3);
+        x += w + 2;
+      }
+      g.fillStyle = '#4a2a12'; g.fillRect(0, y0 + 110, 512, 10);
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 4;
+    return new THREE.MeshStandardMaterial({ map: tex, roughness: 0.85 });
+  }
+
+  enterLibrary() {
+    const L = this.L;
+    L.phase = 'maze';
+    this.fade();
+    this.teleportPlayer({ x: L.mazeStart.x, y: 0, z: L.mazeStart.z + 0.5 });
+    this.camYaw = Math.PI;
+    this.camDist = 9.5;
+    this.camPitch = 1.05;
+    L.zoneDoor.mesh.visible = false;
+    L.objectives = [
+      { key: 'camera', have: 0, need: 1 },
+      { key: 'returned', have: 0, need: L.clues.length, icons: L.clues, found: L.clues.map(() => false) },
+    ];
+    this.sfx.tone({ freq: 523, to: 784, dur: 0.3, type: 'triangle', gain: 0.1 });
+    this.showFact(0);
   }
 
   buildStreet({ evening = false } = {}) {
@@ -1433,9 +1606,22 @@ export class SeforimGame {
       this.sfx.collect(L.objectives[0].have);
       if (it.kind === 'camera') {
         L.objectives.find((o) => o.key === 'camera').have = 1;
-        L.items.forEach((o) => { if (o.kind === 'book') this.setItemVisible(o, true); });
+        L.items.forEach((o) => {
+          if (o.kind === 'book') {
+            this.setItemVisible(o, true);
+            o.beam.visible = false; // detective work: find them by the clues, not by beams
+          }
+        });
+        // show what the hidden camera saw (clue card), then the fact
+        this.setState('reading');
+        this.onEvent({ type: 'clues', chapter: L.id, clues: L.clues, factIndex: 2 });
+        return;
       } else if (it.carry) {
         L.carried += 1;
+        if (it.clue !== undefined) {
+          const obj = L.objectives.find((o) => o.key === 'returned');
+          if (obj?.found) obj.found[it.clue] = true;
+        }
         this.updateCarryVisual();
       } else {
         const obj = L.objectives.find((o) => o.key === 'books' || o.key === 'stars');
@@ -1517,6 +1703,14 @@ export class SeforimGame {
 
   updateZones() {
     const L = this.L;
+    if (L.phase === 'street' && L.zoneDoor) {
+      const P = this.hero.group.position;
+      const d = L.zoneDoor;
+      if (Math.abs(P.x - d.x) < d.hx + 0.4 && Math.abs(P.z - d.z) < d.hz + 0.6) {
+        this.enterLibrary();
+        return;
+      }
+    }
     const z = L.zoneShelf;
     if (!z || L.carried === 0) return;
     const P = this.hero.group.position;
@@ -1568,10 +1762,12 @@ export class SeforimGame {
     else {
       let best = Infinity;
       for (const it of L.items) {
-        if (!it.alive || it.hidden) continue;
+        if (!it.alive || it.hidden || it.noArrow) continue;
+        if (L.phase === 'street') continue;
         const d = it.mesh.position.distanceTo(P);
         if (d < best) { best = d; target = it.mesh.position; }
       }
+      if (L.phase === 'street' && L.zoneDoor) target = L.zoneDoor;
       if (!target && L.zoneCrates && L.crates.some((c) => !c.done)) {
         // point at the nearest crate, or at the zone if a crate is close to the hero
         let nearest = null;

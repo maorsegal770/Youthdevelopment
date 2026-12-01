@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { BookOpen, Home, Maximize2, Pause, Play, Volume2, VolumeX, Star, Lock, RotateCcw, RotateCw, Languages } from 'lucide-react';
 import { SeforimGame } from '@/game/seforim/SeforimGame';
-import { UI, CHAPTERS, QUIZ, SHOP_BOOKS, SHOP_TIPS, INTRO_SCENES, INTRO_UI, TOASTS } from '@/game/seforim/content';
+import { UI, CHAPTERS, QUIZ, SHOP_BOOKS, SHOP_TIPS, INTRO_SCENES, INTRO_UI, TOASTS, CLUES, CLUE_UI } from '@/game/seforim/content';
 import Joystick from '@/components/game/Joystick';
 
 const STORE_KEY = 'seforim-journey-v1';
@@ -15,6 +15,7 @@ const OBJECTIVE_LABELS = {
   stars: { he: 'כוכבים', en: 'Stars' },
   voyage: { he: 'הדרך לאמריקה (%)', en: 'Way to America (%)' },
   hits: { he: 'פגיעות בקרחונים', en: 'Iceberg bumps' },
+  door: { he: 'היכנסו ל-770', en: 'Go into 770' },
 };
 
 const DEFAULT_PROGRESS = { unlocked: 1, stars: {}, hero: 'boy', lang: 'he', quizDone: false, introSeen: false, narration: true };
@@ -107,7 +108,7 @@ export default function SeforimJourney({ appMode = false }) {
     const game = new SeforimGame(mountRef.current, {
       onHud: setHud,
       onEvent: (e) => {
-        if (e.type === 'fact') setFact(e);
+        if (e.type === 'fact' || e.type === 'clues') setFact(e);
         if (e.type === 'complete') setResult(e);
         if (e.type === 'toast') {
           setToast({ ...e, id: Date.now() });
@@ -273,6 +274,11 @@ export default function SeforimJourney({ appMode = false }) {
                     {o.need && o.have >= o.need ? '✅ ' : ''}{OBJECTIVE_LABELS[o.key][lang]}:
                   </span>
                   <span className="tabular-nums" dir="ltr">{o.need ? `${o.have}/${o.need}` : o.have}</span>
+                  {o.icons && (
+                    <span className="flex gap-0.5" dir="ltr">
+                      {o.icons.map((k, i) => <span key={k} className={o.found?.[i] ? '' : 'opacity-35 grayscale'}>{CLUES[k].icon}</span>)}
+                    </span>
+                  )}
                   {o.next && <span className="rounded-md bg-amber-400 text-amber-950 px-1.5 text-xs">{lang === 'he' ? `הבא: ${o.next}'` : `next: Vol. ${'אבגד'.indexOf(o.next) + 1}`}</span>}
                 </div>
               ))}
@@ -435,6 +441,27 @@ export default function SeforimJourney({ appMode = false }) {
                 <button onClick={() => speak(`${chapter.title[lang]}. ${chapter.story[lang]} ${chapter.goal[lang]}`, lang)} className="text-sm underline text-muted-foreground">🔊 {t.listen}</button>
                 <BigButton onClick={() => gameRef.current?.start()}>{t.start}</BigButton>
                 <button onClick={() => setScreen('map')} className="text-sm text-muted-foreground flex items-center gap-1 mx-auto"><Home className="w-4 h-4" /> {t.backToMap}</button>
+              </Card>
+            );
+          } else if (inGame && st === 'reading' && fact?.type === 'clues') {
+            const ui = CLUE_UI[lang];
+            const factText = CHAPTERS.find((c) => c.id === fact.chapter).facts[fact.factIndex][lang];
+            content = (
+              <Card>
+                <h3 className="text-xl font-extrabold">{ui.title}</h3>
+                <p className="font-semibold">{ui.text}</p>
+                <div className="grid grid-cols-2 gap-2" dir="ltr">
+                  {fact.clues.map((k) => (
+                    <div key={k} className="rounded-xl bg-slate-900 text-white p-1.5 border-4 border-slate-700 shadow-inner">
+                      <div className="text-3xl">{CLUES[k].icon}</div>
+                      <div className="text-sm font-bold" dir={dir}>{CLUES[k][lang]}</div>
+                      <div className="text-[10px] text-rose-400 font-mono">● REC</div>
+                    </div>
+                  ))}
+                </div>
+                <p className="text-sm">{ui.hint}</p>
+                <p className="text-xs rounded-xl bg-amber-50 dark:bg-amber-950 p-2">💡 {factText}</p>
+                <BigButton onClick={dismissFact} color="from-sky-400 to-indigo-500">{t.gotIt}</BigButton>
               </Card>
             );
           } else if (inGame && st === 'reading' && fact) {

@@ -17,7 +17,10 @@ export default defineConfig({
     emptyOutDir: true,
     modulePreload: false,
     // INLINE_ASSETS=1 bundles the 3D models into main.js (single-file hosts such as claude.ai pages)
-    assetsInlineLimit: process.env.INLINE_ASSETS ? 100 * 1024 * 1024 : 4096,
+    // .wasm always stays a separate file (streamed + compiled while downloading)
+    // .wasm always stays a separate file (streamed + compiled while downloading). 3D models are
+    // separate files too, except with INLINE_ASSETS (hosts that cannot serve .glb, e.g. claude.ai pages).
+    assetsInlineLimit: (file) => (file.endsWith('.wasm') ? false : process.env.INLINE_ASSETS ? true : file.endsWith('.glb') ? false : undefined),
     chunkSizeWarningLimit: 8000,
     // fixed file names: sw.js precaches them by name
     rollupOptions: { output: { entryFileNames: 'assets/main.js', chunkFileNames: 'assets/[name].js', assetFileNames: 'assets/[name][extname]' } },

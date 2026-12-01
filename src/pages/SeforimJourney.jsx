@@ -495,7 +495,7 @@ export default function SeforimJourney({ appMode = false, fullAccess = false }) 
                     <Languages className="w-4 h-4" /> {t.lang}
                   </button>
                 </div>
-                <div className="text-center px-4 space-y-2 -mt-2 mb-auto">
+                <div className="text-center px-4 space-y-2 -mt-2 mb-auto animate-in fade-in slide-in-from-top-6 duration-1000 delay-[1800ms] fill-mode-both">
                   <div className={`${ui.kicker} font-bold tracking-wide text-base md:text-lg drop-shadow`} style={{ fontFamily: ui.font }}>{lang === 'he' ? "ה' טבת" : 'Hey Teves'}</div>
                   <h2 className={`${sty === 'paint' ? 'text-7xl md:text-8xl' : 'text-5xl md:text-7xl'} font-black ${ui.title} leading-none`} style={{ fontFamily: ui.font }}>
                     {lang === 'he' ? 'מסע הספרים' : 'The Journey of the Books'}

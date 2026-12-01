@@ -16,6 +16,7 @@ export default defineConfig({
     outDir: process.env.APK_WORK ? path.join(process.env.APK_WORK, 'www') : path.join(repo, 'android-apk/build/www'),
     emptyOutDir: true,
     modulePreload: false,
+    assetsInlineLimit: (file) => (/\.(wasm|glb)$/.test(file) ? false : undefined),
     chunkSizeWarningLimit: 8000,
     rollupOptions: { output: { entryFileNames: 'assets/main.js', chunkFileNames: 'assets/[name].js', assetFileNames: 'assets/[name][extname]' } },
   },

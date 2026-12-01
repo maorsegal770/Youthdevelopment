@@ -10,7 +10,9 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import initJolt from 'jolt-physics/wasm-compat';
+// Real .wasm builds (not base64-in-JS): smaller download, compiled while streaming.
+import initJolt from 'jolt-physics/wasm';
+import initRecastWasm from '@recast-navigation/wasm/wasm';
 import { init as initRecast, NavMeshQuery, Crowd } from '@recast-navigation/core';
 import { generateSoloNavMesh } from '@recast-navigation/generators';
 import { ParticleSystem } from '../particles';
@@ -23,14 +25,18 @@ import {
   buildHouse, build770, buildBookshelf, buildTrain, buildShipHull, buildTree,
 } from './world';
 import { buildIntroSets, setIntroScene, updateCinematic } from './intro';
-import { Character, CHARACTER_MODELS, preloadModels, prop } from './characters';
+import { Character, CHARACTER_MODELS, LOOKS, isLoaded, loadModel, preloadModels, prop } from './characters';
 
-const PROP_MODELS = [
-  'building_a', 'building_b', 'building_c', 'building_d', 'building_e', 'building_f', 'building_g', 'building_h',
+// Models the first chapter needs (loaded before the title shows); the rest stream in afterwards.
+const NATURE_MODELS = [
   'tree_oak', 'tree_pine', 'tree_pine_tall', 'tree_fat', 'tree_autumn', 'bush', 'bush_large', 'rock_large', 'rock_small',
   'fence', 'log', 'stump', 'flower_red', 'campfire', 'tent', 'barrel', 'barrels',
+];
+const STREET_MODELS = [
+  'building_a', 'building_b', 'building_c', 'building_d', 'building_e', 'building_f', 'building_g', 'building_h',
   'sedan', 'taxi', 'van', 'suv', 'hatchback_sports', 'delivery_van',
 ];
+const FIRST_CHARACTERS = ['mini_male_a', 'mini_female_b', 'mini_male_b', 'mini_female_c', 'mini_female_d'];
 
 // Gentle colour grade + vignette, applied before tone mapping.
 const GradeShader = {
@@ -85,7 +91,7 @@ function disposeTree(o, keep) {
 
 let libsPromise = null;
 const loadLibs = () => {
-  if (!libsPromise) libsPromise = Promise.all([initJolt(), initRecast()]).then(([Jolt]) => Jolt);
+  if (!libsPromise) libsPromise = Promise.all([initJolt(), initRecast(initRecastWasm)]).then(([Jolt]) => Jolt);
   return libsPromise;
 };
 
@@ -126,6 +132,7 @@ export class SeforimGame {
 
   // ================================================================ setup
   async init() {
+    performance.mark('seforim:init');
     let r;
     try {
       r = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -169,7 +176,12 @@ export class SeforimGame {
     this.resize();
     this.bindInput();
 
-    const [Jolt] = await Promise.all([loadLibs(), preloadModels([...CHARACTER_MODELS, ...PROP_MODELS])]);
+    const [Jolt] = await Promise.all([
+      loadLibs().then((j) => { performance.mark('seforim:wasm'); return j; }),
+      preloadModels([...FIRST_CHARACTERS, LOOKS[this.characterKind]?.model || 'mini_male_a', ...NATURE_MODELS]).then(() => performance.mark('seforim:models')),
+    ]);
+    // everything else in the background, so later chapters open instantly
+    this.restModels = preloadModels([...CHARACTER_MODELS, ...STREET_MODELS]).catch((e) => console.warn(e));
     if (this.disposed) return;
     this.Jolt = Jolt;
     this.modelsReady = true;
@@ -234,6 +246,11 @@ export class SeforimGame {
   setCharacter(kind) {
     this.characterKind = kind;
     if (!this.scene || !this.modelsReady) return; // applied once the models are loaded
+    const model = LOOKS[kind]?.model;
+    if (model && !isLoaded(model)) {
+      loadModel(model).then(() => { if (this.characterKind === kind) this.setCharacter(kind); });
+      return;
+    }
     const old = this.hero;
     this.hero = new Character(kind);
     if (old) {
@@ -425,6 +442,8 @@ export class SeforimGame {
     this.setGravity(0, -20, 0);
     this.water.visible = false;
     this.particles.clear();
+    if (id !== 'lubavitch') await this.restModels;
+    if (this.disposed || this.L !== L) return;
     const builders = { intro: this.buildIntro, lubavitch: this.buildLubavitch, otwock: this.buildOtwock, ship: this.buildShip, '770': this.build770, celebration: this.buildCelebration };
     await builders[id].call(this);
     if (this.disposed || this.L !== L) return;
@@ -435,6 +454,8 @@ export class SeforimGame {
     this.camDist = L.cam?.dist ?? 9;
     this.camPitch = L.cam?.pitch ?? 0.38;
     this.updateCamera(1, true);
+    performance.mark(`seforim:chapter:${id}`);
+    this.flyT = 0;
     this.setState('intro');
   }
 
@@ -1707,11 +1728,15 @@ export class SeforimGame {
         updateCinematic(this, dt);
       }
       else if (this.state === 'intro' || this.state === 'complete') {
-        this.camYaw += dt * 0.1;
-        this.updateCamera(dt, false, 15, 0.3);
-        // title framing: tilt up so the sky (sunset, stars) fills the top of the screen
+        // establishing shot: a crane move from high above the village down to the hero,
+        // then a slow orbit with the sky filling the top of the screen
+        this.flyT = (this.flyT ?? 0) + dt;
+        const k = Math.min(1, this.flyT / 5);
+        const e = 1 - Math.pow(1 - k, 3); // ease-out
+        this.camYaw += dt * (0.1 + (1 - e) * 0.35);
+        this.updateCamera(dt, true, 15 + (1 - e) * 42, 0.3 + (1 - e) * 0.75);
         const P = this.hero.group.position;
-        this.camera.lookAt(P.x, P.y + 4.5, P.z);
+        this.camera.lookAt(P.x, P.y + 4.5 * e, P.z);
       } else this.updateCamera(dt);
       this.animate(dt);
     }

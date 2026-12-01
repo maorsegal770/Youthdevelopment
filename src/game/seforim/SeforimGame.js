@@ -668,7 +668,11 @@ export class SeforimGame {
       books.push(p);
       this.addItem('book', p, { factIndex: i * 2 + 1, colorIndex: i * 2 + 1, height: 1.0 });
     });
-    for (let i = 0; books.length < 6 && i < 6; i++) {
+    // the hook: a glowing book 5 m in front of the hero, so the first reward comes in seconds
+    const first = this.navPoint(L.spawn.x - 1.6, L.spawn.z + 5);
+    books.push(first);
+    this.addItem('book', first, { factIndex: 0, colorIndex: 0 });
+    for (let i = 1; books.length < 6 && i < 8; i++) {
       const p = this.pickPoint({ minFromSpawn: 8, avoid: books, spacing: 10, maxR: 44 });
       if (!p) continue;
       books.push(p);
@@ -843,7 +847,7 @@ export class SeforimGame {
         this.complete();
         return;
       }
-      this.showFact(R.round - 1); // one fact per day of celebration; continue on dismiss
+      this.showFact(R.round - 1, { blocking: true }); // one fact per day of celebration; continue on dismiss
     }
     this.emitHud();
   }
@@ -1513,10 +1517,11 @@ export class SeforimGame {
     this.emitHud(true);
   }
 
-  showFact(index) {
+  /** Facts appear as a banner while play continues; `blocking` pauses (used between rhythm rounds). */
+  showFact(index, { blocking = false } = {}) {
     if (index === null || index === undefined) return;
-    this.setState('reading');
-    this.onEvent({ type: 'fact', chapter: this.L.id, index });
+    if (blocking) this.setState('reading');
+    this.onEvent({ type: 'fact', chapter: this.L.id, index, blocking });
   }
 
   emitHud(force = false) {
@@ -1528,6 +1533,7 @@ export class SeforimGame {
       chapter: L?.id,
       objectives: L ? L.objectives.map((o) => ({ ...o })) : [],
       carried: L?.carried || 0,
+      score: L?.score || 0,
       timeLeft: L?.timeLimit ? Math.max(0, Math.ceil(L.timeLimit - L.time)) : null,
       muted: this.sfx.muted,
     });
@@ -1796,7 +1802,16 @@ export class SeforimGame {
       it.alive = false;
       it.mesh.visible = it.glow.visible = it.beam.visible = false;
       this.particles.emit({ x: it.mesh.position.x, y: it.mesh.position.y, z: it.mesh.position.z, count: 70, speed: 7, color: it.kind === 'camera' ? 0x93c5fd : 0xffd54a, size: 0.5, life: 1, gravity: 4 });
-      this.sfx.collect(L.objectives[0].have);
+      // score with a combo for quick pickups
+      const now = performance.now() / 1000;
+      L.combo = now - (L.lastPick || -99) < 6 ? (L.combo || 1) + 1 : 1;
+      L.lastPick = now;
+      const pts = 100 * L.combo;
+      L.score = (L.score || 0) + pts;
+      this.onEvent({ type: 'pop', text: `+${pts}`, combo: L.combo });
+      this.shake = 0.25;
+      this.particles.emit({ x: it.mesh.position.x, y: it.mesh.position.y, z: it.mesh.position.z, count: 40, speed: 3, up: 4, color: 0xffffff, size: 0.35, life: 1.4, gravity: -0.5 });
+      this.sfx.collect(L.combo + L.objectives[0].have);
       if (it.kind === 'camera') {
         L.objectives.find((o) => o.key === 'camera').have = 1;
         L.items.forEach((o) => {
@@ -2058,6 +2073,13 @@ export class SeforimGame {
     if (snap) this.camera.position.copy(target);
     else this.camera.position.lerp(target, Math.min(1, 1 - Math.pow(0.0005, dt)));
     this.camera.lookAt(P.x, P.y + 1.2, P.z);
+    // a small kick on pickups
+    if (this.shake > 0) {
+      this.shake = Math.max(0, this.shake - dt);
+      const k = this.shake * 0.25;
+      this.camera.position.x += (Math.random() - 0.5) * k;
+      this.camera.position.y += (Math.random() - 0.5) * k;
+    }
     if (L?.ship && this.state === 'playing') this.camera.rotateZ(-(L.tilt || 0) * 0.12);
     this.sun.position.set(P.x - 30, P.y + 45, P.z + 35);
     this.sun.target.position.copy(P);

@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { BookOpen, Home, Maximize2, Pause, Play, Volume2, VolumeX, Star, Lock, RotateCcw, RotateCw, Languages } from 'lucide-react';
 import { SeforimGame } from '@/game/seforim/SeforimGame';
-import { UI, CHAPTERS, QUIZ, SHOP_BOOKS, SHOP_TIPS, INTRO_SCENES, INTRO_UI, TOASTS, CLUES, CLUE_UI, RHYTHM_UI, HEROES, POWERS, EXTRA_UI, STORE_UI } from '@/game/seforim/content';
+import { UI, CHAPTERS, QUIZ, SHOP_BOOKS, SHOP_TIPS, INTRO_SCENES, INTRO_UI, TOASTS, CLUES, CLUE_UI, RHYTHM_UI, HEROES, POWERS, EXTRA_UI, STORE_UI, FUNNEL_UI } from '@/game/seforim/content';
 import { STORE, decodeCode, loadLicense, saveLicense } from '@/game/seforim/license';
 import Joystick from '@/components/game/Joystick';
 
@@ -21,7 +21,7 @@ const OBJECTIVE_LABELS = {
   days: { he: 'ימי שמחה', en: 'Days of joy' },
 };
 
-const DEFAULT_PROGRESS = { unlocked: 1, stars: {}, hero: 'boy', lang: 'he', quizDone: false, introSeen: false, narration: true, cards: [] };
+const DEFAULT_PROGRESS = { unlocked: 1, stars: {}, hero: 'boy', lang: 'he', quizDone: false, introSeen: false, narration: false, played: false, cards: [] };
 
 const powersFor = (stars) => Object.fromEntries(POWERS.map((p) => [p.id, !!stars[p.after]]));
 
@@ -93,6 +93,11 @@ export default function SeforimJourney({ appMode = false, fullAccess = false }) 
   const [fact, setFact] = useState(null);
   const [toast, setToast] = useState(null);
   const [say, setSay] = useState(null);
+  const [banner, setBanner] = useState(null);
+  const bannerTimer = useRef(null);
+  const [pops, setPops] = useState([]);
+  const [hint, setHint] = useState(false);
+  const [shareMsg, setShareMsg] = useState(null);
   const toastTimer = useRef(null);
   const [result, setResult] = useState(null);
   const [error, setError] = useState(null);
@@ -118,7 +123,14 @@ export default function SeforimJourney({ appMode = false, fullAccess = false }) 
       onHud: setHud,
       onEvent: (e) => {
         if (e.type === 'fact' || e.type === 'clues') {
-          setFact(e);
+          if (e.type === 'fact' && !e.blocking) {
+            // non-blocking: a strip at the bottom while the game keeps going
+            setBanner({ ...e, id: Date.now() });
+            clearTimeout(bannerTimer.current);
+            bannerTimer.current = setTimeout(() => setBanner(null), 6000);
+          } else {
+            setFact(e);
+          }
           const idx = e.type === 'clues' ? e.factIndex : e.index;
           const key = `${e.chapter}:${idx}`;
           setProgress((p) => {
@@ -129,6 +141,11 @@ export default function SeforimJourney({ appMode = false, fullAccess = false }) 
           });
         }
         if (e.type === 'say') setSay(e.text ? e : null);
+        if (e.type === 'pop') {
+          const id = Date.now() + Math.random();
+          setPops((ps) => [...ps.slice(-3), { ...e, id }]);
+          setTimeout(() => setPops((ps) => ps.filter((x) => x.id !== id)), 1300);
+        }
         if (e.type === 'complete') {
           setResult(e);
           // finishing a chapter completes its page in the album
@@ -245,6 +262,37 @@ export default function SeforimJourney({ appMode = false, fullAccess = false }) 
     }
   };
 
+  // the 30-second hook: one tap and you are walking towards a glowing book
+  const quickPlay = () => {
+    window.speechSynthesis?.cancel();
+    gameRef.current?.sfx.unlock();
+    update({ played: true });
+    setScreen('game');
+    setHint(true);
+    setTimeout(() => setHint(false), 7000);
+    const g = gameRef.current;
+    if (g?.L?.id === 'lubavitch' && g.state === 'intro') g.start();
+    else openChapter(0).then(() => gameRef.current?.start());
+  };
+
+  const share = async (stars) => {
+    const ui = FUNNEL_UI[lang];
+    const text = ui.shareText.replace('{stars}', '⭐'.repeat(stars || 1));
+    const url = window.location.href.split('#')[0];
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: t.title, text, url });
+        return;
+      }
+    } catch { /* fall back to copying */ }
+    try {
+      await navigator.clipboard.writeText(`${text} ${url}`);
+      setShareMsg(ui.shared);
+    } catch {
+      setShareMsg(`${text} ${url}`);
+    }
+  };
+
   const recordResult = () => {
     const idx = CHAPTERS.findIndex((c) => c.id === result.chapter);
     const stars = { ...progress.stars, [result.chapter]: Math.max(progress.stars[result.chapter] || 0, result.stars) };
@@ -278,8 +326,8 @@ export default function SeforimJourney({ appMode = false, fullAccess = false }) 
   const st = hud.state;
 
   return (
-    <div className={appMode ? 'flex flex-col h-full gap-2 p-2' : 'space-y-3'} dir={dir}>
-      <div className="flex items-center justify-between flex-wrap gap-2">
+    <div className={appMode ? 'flex flex-col h-full' : 'space-y-3'} dir={dir}>
+      <div className={`items-center justify-between flex-wrap gap-2 ${appMode ? 'hidden' : 'flex'}`}>
         <div>
           <h1 className="text-2xl md:text-3xl font-bold flex items-center gap-2">
             <BookOpen className="w-7 h-7 text-amber-600" /> {t.title}
@@ -296,7 +344,7 @@ export default function SeforimJourney({ appMode = false, fullAccess = false }) 
 
       <div
         ref={wrapRef}
-        className={`relative w-full overflow-hidden bg-slate-900 select-none ${appMode ? 'flex-1 min-h-0 rounded-xl' : 'rounded-2xl shadow-xl'}`}
+        className={`relative w-full overflow-hidden bg-slate-900 select-none ${appMode ? 'flex-1 min-h-0' : 'rounded-2xl shadow-xl'}`}
         style={appMode ? undefined : { height: 'max(500px, calc(100vh - 12rem))' }}
       >
         <div ref={mountRef} className="absolute inset-0" dir="ltr" />
@@ -306,6 +354,7 @@ export default function SeforimJourney({ appMode = false, fullAccess = false }) 
           <div className="absolute top-0 inset-x-0 p-3 flex items-start justify-between gap-2 pointer-events-none">
             <div className="rounded-2xl bg-black/50 backdrop-blur px-4 py-2 text-white space-y-1 max-w-[60%]">
               <div className="text-xs opacity-75">{chapter?.emoji} {t.chapter} {chapterIndex + 1}: {chapter?.title[lang]}</div>
+              {hud.score > 0 && <div className="text-lg font-black text-amber-300 tabular-nums">⭐ <bdi>{hud.score.toLocaleString()}</bdi></div>}
               {hud.objectives.filter((o) => o.key !== 'lost' || o.have > 0).map((o) => (
                 <div key={o.key} className="font-bold text-sm md:text-base flex items-center gap-2">
                   <span className={o.need && o.have >= o.need ? 'text-emerald-300' : ''}>
@@ -366,6 +415,32 @@ export default function SeforimJourney({ appMode = false, fullAccess = false }) 
           </div>
         )}
 
+        {inGame && pops.map((p, i) => (
+          <div key={p.id} className="absolute inset-x-0 top-[38%] flex justify-center pointer-events-none z-10" style={{ transform: `translateY(${-i * 8}px)` }}>
+            <div className="text-4xl md:text-5xl font-black text-amber-300 drop-shadow-[0_3px_10px_rgba(0,0,0,0.7)] animate-in fade-in zoom-in-50 slide-in-from-bottom-6 duration-300" dir="ltr">
+              {p.text}{p.combo > 1 && <span className="text-2xl text-pink-300 ms-2">x{p.combo} {FUNNEL_UI[lang].combo}!</span>}
+            </div>
+          </div>
+        ))}
+
+        {inGame && banner && st !== 'complete' && (
+          <div key={banner.id} className="absolute inset-x-0 bottom-28 md:bottom-6 flex justify-center px-3 pointer-events-none z-10 animate-in fade-in slide-in-from-bottom-4 duration-500">
+            <div className="max-w-xl rounded-2xl bg-white/95 text-slate-900 shadow-2xl border-2 border-amber-300 px-4 py-2.5 flex gap-3 items-start" dir={dir}>
+              <span className="text-2xl">💡</span>
+              <div>
+                <div className="text-xs font-bold text-amber-700">{t.didYouKnow}</div>
+                <div className="text-base md:text-lg font-semibold leading-snug">{CHAPTERS.find((c) => c.id === banner.chapter)?.facts[banner.index]?.[lang]}</div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {inGame && hint && st === 'playing' && (
+          <div className={`absolute pointer-events-none z-10 ${touch ? 'bottom-44 left-4' : 'bottom-6 inset-x-0 flex justify-center'}`}>
+            <div className="rounded-full bg-black/70 text-white font-bold px-4 py-2 animate-pulse" dir={dir}>{touch ? FUNNEL_UI[lang].hintTouch : FUNNEL_UI[lang].hintKeys}</div>
+          </div>
+        )}
+
         {inGame && st === 'rhythm' && <RhythmLane gameRef={gameRef} lang={lang} />}
         {inGame && st === 'playing' && say && <SpeechBubble gameRef={gameRef} say={say} lang={lang} />}
 
@@ -391,36 +466,41 @@ export default function SeforimJourney({ appMode = false, fullAccess = false }) 
               <Card><h2 className="text-xl font-bold">⚠️</h2><p className="text-sm break-words" dir="ltr">{error}</p></Card>
             );
           } else if (screen === 'title') {
-            content = (
-              <Card>
-                <div className="text-5xl">📚✨</div>
-                <h2 className="text-3xl font-extrabold bg-gradient-to-l from-amber-500 to-rose-500 bg-clip-text text-transparent">{t.title}</h2>
-                <p className="text-muted-foreground">{t.subtitle}</p>
-                <div>
-                  <p className="font-semibold mb-2">{t.chooseHero}</p>
-                  <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
-                    {HEROES.map((h) => {
-                      const locked = totalStars < h.stars;
-                      return (
-                        <button
-                          key={h.id}
-                          disabled={locked}
-                          onClick={() => { update({ hero: h.id }); gameRef.current?.setCharacter(h.id); }}
-                          className={`rounded-2xl border-2 p-2 text-sm font-bold transition ${progress.hero === h.id ? 'border-amber-500 bg-amber-50 dark:bg-amber-950' : 'border-transparent bg-muted'} ${locked ? 'opacity-50' : ''}`}
-                        >
-                          <div className="text-3xl">{locked ? '🔒' : h.icon}</div>
-                          {h.name[lang]}
-                          {locked && <div className="text-[10px] font-normal">{EXTRA_UI[lang].needStars.replace('{n}', h.stars)}</div>}
-                        </button>
-                      );
-                    })}
+            const fu = FUNNEL_UI[lang];
+            const ready = !!hud.chapter;
+            return (
+              <div className="absolute inset-0 flex flex-col justify-between bg-[linear-gradient(to_bottom,rgba(10,6,30,0.82)_0%,rgba(10,6,30,0.35)_30%,transparent_48%,transparent_62%,rgba(10,6,30,0.8)_100%)] animate-in fade-in duration-700">
+                <div className="flex justify-end p-3" dir="ltr">
+                  <button onClick={() => update({ lang: lang === 'he' ? 'en' : 'he' })} className="rounded-full bg-white/20 backdrop-blur text-white text-sm font-semibold px-3 py-1.5 border border-white/30 flex items-center gap-1.5">
+                    <Languages className="w-4 h-4" /> {t.lang}
+                  </button>
+                </div>
+                <div className="text-center px-4 space-y-2 -mt-2 mb-auto">
+                  <div className="text-amber-200/90 font-bold tracking-wide text-sm md:text-base drop-shadow">{lang === 'he' ? "ה' טבת" : 'Hey Teves'}</div>
+                  <h2 className="text-5xl md:text-7xl font-black text-white drop-shadow-[0_6px_24px_rgba(0,0,0,0.6)] leading-none">
+                    {lang === 'he' ? 'מסע הספרים' : 'The Journey of the Books'}
+                  </h2>
+                  <p className="text-white/90 text-base md:text-xl font-medium drop-shadow">{fu.tagline}</p>
+                </div>
+                <div className="flex flex-col items-center gap-3 p-6 pb-8">
+                  <button
+                    onClick={() => (progress.played && progress.stars.lubavitch ? setScreen('map') : quickPlay())}
+                    disabled={!ready}
+                    className="group relative rounded-full bg-gradient-to-b from-amber-300 to-orange-500 text-amber-950 font-black text-2xl md:text-3xl px-12 py-4 shadow-[0_10px_40px_rgba(251,191,36,0.55)] hover:scale-105 active:scale-95 transition disabled:opacity-80"
+                  >
+                    {ready ? (
+                      <span className="flex items-center gap-3"><Play className="w-7 h-7 fill-current" /> {progress.played && progress.stars.lubavitch ? fu.continue : fu.playNow}</span>
+                    ) : (
+                      <span className="flex items-center gap-3 text-xl"><span className="w-5 h-5 border-4 border-amber-900/30 border-t-amber-900 rounded-full animate-spin" /> {fu.loadingHook}</span>
+                    )}
+                    {ready && <span className="absolute -inset-1 rounded-full ring-4 ring-amber-200/50 animate-pulse pointer-events-none" />}
+                  </button>
+                  <div className="flex gap-4 text-white/90 text-sm font-semibold">
+                    <button onClick={playIntro} disabled={!ready} className="underline underline-offset-4">{fu.story}</button>
+                    <button onClick={() => setScreen('map')} disabled={!ready} className="underline underline-offset-4">{fu.map}</button>
                   </div>
                 </div>
-                <BigButton onClick={() => (progress.introSeen ? setScreen('map') : playIntro())} disabled={st === 'loading' && !hud.chapter}>
-                  {hud.chapter ? t.play : t.loading}
-                </BigButton>
-                <p className="text-xs text-muted-foreground">{touch ? t.touchControls : t.controls}</p>
-              </Card>
+              </div>
             );
           } else if (screen === 'map') {
             content = (
@@ -447,6 +527,25 @@ export default function SeforimJourney({ appMode = false, fullAccess = false }) 
                       </button>
                     );
                   })}
+                </div>
+                <div>
+                  <p className="text-sm font-semibold mb-1">{t.chooseHero}</p>
+                  <div className="flex flex-wrap justify-center gap-2">
+                    {HEROES.map((h) => {
+                      const locked = totalStars < h.stars;
+                      return (
+                        <button
+                          key={h.id}
+                          disabled={locked}
+                          onClick={() => { update({ hero: h.id }); gameRef.current?.setCharacter(h.id); }}
+                          className={`rounded-xl border-2 px-2 py-1 text-xs font-bold transition ${progress.hero === h.id ? 'border-amber-500 bg-amber-50 dark:bg-amber-950' : 'border-transparent bg-muted'} ${locked ? 'opacity-50' : ''}`}
+                          title={locked ? EXTRA_UI[lang].needStars.replace('{n}', h.stars) : h.name[lang]}
+                        >
+                          <span className="text-xl me-1">{locked ? '🔒' : h.icon}</span>{h.name[lang]}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
                 {license && license.type !== 'full' && (
                   <p className="text-xs text-emerald-700 dark:text-emerald-400 font-semibold">
@@ -568,6 +667,16 @@ export default function SeforimJourney({ appMode = false, fullAccess = false }) 
                   <div className="space-y-1">
                     <p className="font-bold">{lang === 'he' ? `הצלתם ${result.saved} ארגזים!` : `You saved ${result.saved} crates!`}</p>
                     <p className="text-sm text-muted-foreground">{CHAPTERS[2].facts[2][lang]}</p>
+                  </div>
+                )}
+                {hud.score > 0 && <p className="text-2xl font-black text-amber-600 tabular-nums">⭐ <bdi>{hud.score.toLocaleString()}</bdi></p>}
+                <button onClick={() => share(result.stars)} className="w-full rounded-2xl border-2 border-indigo-500 text-indigo-700 dark:text-indigo-300 font-bold text-lg py-2.5 hover:bg-indigo-50 dark:hover:bg-indigo-950">📤 {FUNNEL_UI[lang].share}</button>
+                {shareMsg && <p className="text-sm font-semibold text-emerald-600 break-words">{shareMsg}</p>}
+                {result.chapter === 'lubavitch' && !progress.introSeen && (
+                  <div className="rounded-2xl bg-amber-50 dark:bg-slate-800 p-3 space-y-1">
+                    <div className="font-extrabold">{FUNNEL_UI[lang].teaserTitle}</div>
+                    <div className="text-sm">{FUNNEL_UI[lang].teaserText}</div>
+                    <button onClick={() => { recordResult(); playIntro(); }} className="text-sm font-bold text-amber-700 dark:text-amber-400 underline">🎬 {FUNNEL_UI[lang].watch}</button>
                   </div>
                 )}
                 <BigButton onClick={finishChapter} color="from-emerald-400 to-teal-500">{t.nextChapter} {lang === 'he' ? '←' : '→'}</BigButton>

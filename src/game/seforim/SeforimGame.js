@@ -61,6 +61,7 @@ const loadLibs = () => {
   return libsPromise;
 };
 
+const HEB_LETTERS = ['א', 'ב', 'ג', 'ד', 'ה', 'ו'];
 const STATIC = 0;
 const MOVING = 1;
 const R = 0.45; // player collision sphere radius
@@ -439,13 +440,13 @@ export class SeforimGame {
     item.mesh.visible = item.glow.visible = item.beam.visible = v;
   }
 
-  addCrate(x, y, z, mass = 25, friction = 0.45) {
+  addCrate(x, y, z, mass = 25, friction = 0.45, volume = null) {
     const half = 0.55;
     const body = this.addBody(this.boxShape(half, half, half), x, y, z, this.Jolt.EMotionType_Dynamic, MOVING, { friction, restitution: 0.05, mass });
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(half * 2, half * 2, half * 2), this.crateMaterial());
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(half * 2, half * 2, half * 2), volume === null ? this.crateMaterial() : this.volumeCrateMaterial(volume));
     mesh.castShadow = mesh.receiveShadow = true;
     this.add(mesh);
-    const crate = { body, mesh, done: false };
+    const crate = { body, mesh, done: false, volume, cooldown: 0 };
     this.L.crates.push(crate);
     return crate;
   }
@@ -464,6 +465,24 @@ export class SeforimGame {
       this._crateMat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.85 });
     }
     return this._crateMat;
+  }
+
+  /** Crate stencilled with a volume letter (Likkutei Sichos א..ד) – owned by the level. */
+  volumeCrateMaterial(v) {
+    const c = document.createElement('canvas');
+    c.width = c.height = 256;
+    const g = c.getContext('2d');
+    g.fillStyle = '#c08a4e'; g.fillRect(0, 0, 256, 256);
+    g.strokeStyle = '#7c4a1f'; g.lineWidth = 22; g.strokeRect(11, 11, 234, 234);
+    g.fillStyle = ['#b91c1c', '#1d4ed8', '#047857', '#7c2d12'][v % 4];
+    g.beginPath(); g.arc(128, 118, 74, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#fff7e6'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.font = 'bold 120px serif'; g.fillText(HEB_LETTERS[v], 128, 122);
+    g.fillStyle = '#3b2412'; g.font = 'bold 30px sans-serif'; g.direction = 'rtl';
+    g.fillText(this.L?.lang === 'en' ? `Vol. ${v + 1}` : 'לקוטי שיחות', 128, 220);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return new THREE.MeshStandardMaterial({ map: tex, roughness: 0.85 });
   }
 
   plankTexture() {
@@ -703,8 +722,19 @@ export class SeforimGame {
     this.scatterProps(10, ['rock_small', 'log', 'barrels'], 40, [{ x: -9, z: -10 }, { x: 6, z: 16 }], { minH: 0.6, maxH: 1.2, spacing: 5 });
     this.buildNav();
     L.spawn = this.navPoint(0, 2);
-    // crates in front of the library
-    for (let i = 0; i < 4; i++) this.addCrate(-12 + i * 2.2, 2, -5 + (i % 2) * 1.5);
+    // four labelled crates scattered around town; the train takes them in volume order
+    const crateSpots = [];
+    const order = [2, 0, 3, 1]; // shuffled so the nearest crate is not always next
+    for (let i = 0; i < 4; i++) {
+      const p = this.pickPoint({ minFromSpawn: 6, avoid: [...crateSpots, { x: 4.5, z: 13 }], spacing: 9, maxR: 26 });
+      const q = p || { x: -12 + i * 2.5, y: 1, z: -5 };
+      crateSpots.push(q);
+      this.addCrate(q.x, q.y + 1.2, q.z, 25, 0.45, order[i]);
+    }
+    L.nextVolume = 0;
+    L.timeLimit = 240;
+    L.warned = false;
+    L.timeUp = false;
     const books = [];
     for (let i = 0; i < 5; i++) {
       const p = this.pickPoint({ minFromSpawn: 7, avoid: books, spacing: 9, maxR: 40 });
@@ -714,7 +744,7 @@ export class SeforimGame {
     }
     L.objectives = [
       { key: 'books', have: 0, need: books.length },
-      { key: 'crates', have: 0, need: 4 },
+      { key: 'crates', have: 0, need: 4, next: HEB_LETTERS[0] },
     ];
     L.zoneCrates = zone;
     L.snow = true;
@@ -1050,8 +1080,14 @@ export class SeforimGame {
       chapter: L?.id,
       objectives: L ? L.objectives.map((o) => ({ ...o })) : [],
       carried: L?.carried || 0,
+      timeLeft: L?.timeLimit ? Math.max(0, Math.ceil(L.timeLimit - L.time)) : null,
       muted: this.sfx.muted,
     });
+  }
+
+  whistle() {
+    this.sfx.tone({ freq: 880, to: 900, dur: 0.5, type: 'square', gain: 0.05 });
+    this.sfx.tone({ freq: 1100, to: 1120, dur: 0.5, type: 'square', gain: 0.04, delay: 0.05 });
   }
 
   complete() {
@@ -1149,6 +1185,19 @@ export class SeforimGame {
     const J = this.Jolt;
     const id = this.player.GetID();
     L.time += dt;
+    if (L.timeLimit) {
+      const left = L.timeLimit - L.time;
+      if (!L.warned && left < 40) {
+        L.warned = true;
+        this.whistle();
+        this.onEvent({ type: 'toast', key: 'hurry' });
+      }
+      if (!L.timeUp && left <= 0) {
+        L.timeUp = true;
+        this.whistle();
+        this.onEvent({ type: 'toast', key: 'trainWaits' });
+      }
+    }
 
     // ship: waves tilt gravity so crates slide
     if (L.ship) {
@@ -1312,7 +1361,26 @@ export class SeforimGame {
     for (const c of L.crates) {
       if (c.done) continue;
       const p = c.mesh.position;
-      if (zone && Math.abs(p.x - zone.x) < zone.hx + 0.3 && Math.abs(p.z - zone.z) < zone.hz + 0.3 && p.y < zone.y + 1.6) {
+      c.cooldown = Math.max(0, c.cooldown - 1 / 60);
+      const inZone = zone && Math.abs(p.x - zone.x) < zone.hx + 0.3 && Math.abs(p.z - zone.z) < zone.hz + 0.3 && p.y < zone.y + 1.6;
+      if (inZone && c.volume !== null && c.volume !== L.nextVolume) {
+        if (c.cooldown <= 0) {
+          // wrong volume: bounce it back out of the loading area
+          this.v3.Set(0, 5, -6);
+          this.bi.SetLinearVelocity(c.body.GetID(), this.v3);
+          c.cooldown = 1.2;
+          this.sfx.tone({ freq: 220, to: 160, dur: 0.25, type: 'square', gain: 0.06 });
+          this.onEvent({ type: 'toast', key: 'wrongOrder', need: HEB_LETTERS[L.nextVolume], n: L.nextVolume + 1 });
+        }
+        continue;
+      }
+      if (inZone) {
+        if (c.volume !== null) {
+          L.nextVolume += 1;
+          const obj = L.objectives.find((o) => o.key === 'crates');
+          obj.next = HEB_LETTERS[L.nextVolume] && L.nextVolume < 4 ? HEB_LETTERS[L.nextVolume] : null;
+          this.onEvent({ type: 'toast', key: 'loaded', v: HEB_LETTERS[c.volume], n: c.volume + 1 });
+        }
         c.done = true;
         this.removeBody(c.body);
         this.sfx.collect(3);
@@ -1407,6 +1475,7 @@ export class SeforimGame {
         best = Infinity;
         for (const c of L.crates) {
           if (c.done) continue;
+          if (L.nextVolume !== undefined && c.volume !== null && c.volume !== L.nextVolume) continue; // point at the next volume
           const d = c.mesh.position.distanceTo(P);
           if (d < best) { best = d; nearest = c.mesh.position; }
         }

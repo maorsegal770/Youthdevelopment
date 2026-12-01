@@ -137,7 +137,7 @@ export const CHAPTERS = [
       he: 'הרבי הריי"צ בנה ספרייה חדשה ולקח אותה איתו לריגה ולאוטווצק שבפולין. המלחמה מתקרבת – צריך לארוז את הספרים בארגזים ולהעמיס אותם על הרכבת!',
       en: 'The Rebbe Rayatz built a new library and took it with him to Riga and to Otwock in Poland. The war is coming – pack the books into crates and load them onto the train!',
     },
-    goal: { he: 'אספו 5 ספרים ודחפו 4 ארגזים לרכבת', en: 'Collect 5 books and push 4 crates onto the train' },
+    goal: { he: 'אספו 5 ספרים, ודחפו לרכבת 4 ארגזים לפי סדר הכרכים: א, ב, ג, ד – לפני שהרכבת יוצאת!', en: 'Collect 5 books, and push 4 crates onto the train in volume order: 1, 2, 3, 4 – before the train leaves!' },
     facts: [
       { he: 'בשנת תרפ"ד החל הרבי הריי"צ לאסוף ספרים לספרייה חדשה.', en: 'In 5684 (1924) the Rebbe Rayatz began gathering books for a new library.' },
       { he: 'יסודה של הספרייה החדשה היה אוסף של כ-5,000 ספרים.', en: 'The new library started with a collection of about 5,000 books.' },
@@ -306,4 +306,12 @@ export const INTRO_SCENES = [
 export const INTRO_UI = {
   he: { watchIntro: 'צפייה בהקדמה', skip: 'דלג ←', narration: 'קריינות', mapLabels: { lubavitch: 'ליובאוויטש', riga: 'ריגה', otwock: 'אוטווצק', ny: 'ניו יורק', europe: 'אירופה', america: 'אמריקה', ocean: 'האוקיינוס האטלנטי' }, court: 'בית המשפט', dates: ["א' טבת", "ב' טבת", "ג' טבת", "ד' טבת", 'ה\' טבת תשמ"ז'] },
   en: { watchIntro: 'Watch the intro', skip: 'Skip →', narration: 'Narration', mapLabels: { lubavitch: 'Lubavitch', riga: 'Riga', otwock: 'Otwock', ny: 'New York', europe: 'Europe', america: 'America', ocean: 'Atlantic Ocean' }, court: 'COURTHOUSE', dates: ['1 Teves', '2 Teves', '3 Teves', '4 Teves', '5 Teves 5747'] },
+};
+
+// Short in-game messages. {need}/{v} = Hebrew volume letter, {n} = volume number.
+export const TOASTS = {
+  wrongOrder: { he: 'עוד לא! קודם כרך {need}', en: 'Not yet! Volume {n} goes first' },
+  loaded: { he: 'כרך {v} עלה לרכבת! 🚂', en: 'Volume {n} is on the train! 🚂' },
+  hurry: { he: 'הרכבת עומדת לצאת – מהרו! ⏱', en: 'The train is about to leave – hurry! ⏱' },
+  trainWaits: { he: 'הרכבת מחכה לכם – אפשר להמשיך 🙂', en: 'The train will wait for you – keep going 🙂' },
 };

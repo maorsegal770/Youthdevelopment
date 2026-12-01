@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { BookOpen, Home, Maximize2, Pause, Play, Volume2, VolumeX, Star, Lock, RotateCcw, RotateCw, Languages } from 'lucide-react';
 import { SeforimGame } from '@/game/seforim/SeforimGame';
-import { UI, CHAPTERS, QUIZ, SHOP_BOOKS, SHOP_TIPS, INTRO_SCENES, INTRO_UI } from '@/game/seforim/content';
+import { UI, CHAPTERS, QUIZ, SHOP_BOOKS, SHOP_TIPS, INTRO_SCENES, INTRO_UI, TOASTS } from '@/game/seforim/content';
 import Joystick from '@/components/game/Joystick';
 
 const STORE_KEY = 'seforim-journey-v1';
@@ -82,6 +82,8 @@ export default function SeforimJourney({ appMode = false }) {
   const [screen, setScreen] = useState('title');
   const [hud, setHud] = useState({ state: 'loading', objectives: [] });
   const [fact, setFact] = useState(null);
+  const [toast, setToast] = useState(null);
+  const toastTimer = useRef(null);
   const [result, setResult] = useState(null);
   const [error, setError] = useState(null);
   const [touch, setTouch] = useState(false);
@@ -105,6 +107,11 @@ export default function SeforimJourney({ appMode = false }) {
       onEvent: (e) => {
         if (e.type === 'fact') setFact(e);
         if (e.type === 'complete') setResult(e);
+        if (e.type === 'toast') {
+          setToast({ ...e, id: Date.now() });
+          clearTimeout(toastTimer.current);
+          toastTimer.current = setTimeout(() => setToast(null), 2600);
+        }
       },
     });
     gameRef.current = game;
@@ -264,9 +271,15 @@ export default function SeforimJourney({ appMode = false }) {
                     {o.need && o.have >= o.need ? '✅ ' : ''}{OBJECTIVE_LABELS[o.key][lang]}:
                   </span>
                   <span className="tabular-nums" dir="ltr">{o.need ? `${o.have}/${o.need}` : o.have}</span>
+                  {o.next && <span className="rounded-md bg-amber-400 text-amber-950 px-1.5 text-xs">{lang === 'he' ? `הבא: ${o.next}'` : `next: Vol. ${'אבגד'.indexOf(o.next) + 1}`}</span>}
                 </div>
               ))}
               {hud.carried > 0 && <div className="text-amber-300 text-sm font-bold">📚 {t.carrying}: {hud.carried}</div>}
+              {hud.timeLeft !== null && hud.timeLeft !== undefined && (
+                <div className={`text-sm font-bold tabular-nums ${hud.timeLeft <= 40 ? 'text-rose-300 animate-pulse' : 'text-sky-200'}`} dir="ltr">
+                  🚂 {Math.floor(hud.timeLeft / 60)}:{String(hud.timeLeft % 60).padStart(2, '0')}
+                </div>
+              )}
             </div>
             <div className="flex gap-2 pointer-events-auto">
               <button onClick={() => gameRef.current?.toggleMute()} className="rounded-xl bg-black/50 p-2.5 text-white" aria-label={t.sound}>
@@ -297,6 +310,14 @@ export default function SeforimJourney({ appMode = false }) {
               </button>
             </div>
           </>
+        )}
+
+        {inGame && toast && TOASTS[toast.key] && (
+          <div key={toast.id} className="absolute top-24 inset-x-0 flex justify-center pointer-events-none z-10">
+            <div className="rounded-full bg-black/70 text-white px-5 py-2 text-base md:text-lg font-bold shadow-lg">
+              {TOASTS[toast.key][lang].replace('{need}', toast.need ?? '').replace('{v}', toast.v ?? '').replace('{n}', toast.n ?? '')}
+            </div>
+          </div>
         )}
 
         {/* ---------------- overlays */}

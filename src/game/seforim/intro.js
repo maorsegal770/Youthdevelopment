@@ -455,11 +455,7 @@ export function updateCinematic(game, dt) {
       break;
     case 7: {
       const hero = game.hero;
-      const walk = Math.sin(time * 6) * 0.6;
-      hero.legL.rotation.x = walk;
-      hero.legR.rotation.x = -walk;
-      hero.armL.rotation.x = -walk;
-      hero.armR.rotation.x = walk;
+      hero.play('walk', 0.2);
       hero.group.position.z = L.spawn.z - c.t * 3;
       I.pathBooks.forEach((p) => {
         const z = L.spawn.z - 3 - p.i * 2.2;

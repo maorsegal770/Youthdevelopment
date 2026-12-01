@@ -8,16 +8,52 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import initJolt from 'jolt-physics/wasm-compat';
 import { init as initRecast, NavMeshQuery, Crowd } from '@recast-navigation/core';
 import { generateSoloNavMesh } from '@recast-navigation/generators';
 import { ParticleSystem } from '../particles';
 import { Sfx } from '../sfx';
+import { Music } from './music';
 import {
-  buildTerrain, buildCharacter, buildBook, buildGlow, buildStar, buildCamera,
+  buildTerrain, buildBook, buildGlow, buildStar, buildCamera,
   buildHouse, build770, buildBookshelf, buildTrain, buildShipHull, buildTree,
 } from './world';
 import { buildIntroSets, setIntroScene, updateCinematic } from './intro';
+import { Character, CHARACTER_MODELS, preloadModels, prop } from './characters';
+
+const PROP_MODELS = [
+  'building_a', 'building_b', 'building_c', 'building_d', 'building_e', 'building_f', 'building_g', 'building_h',
+  'tree_oak', 'tree_pine', 'tree_pine_tall', 'tree_fat', 'tree_autumn', 'bush', 'bush_large', 'rock_large', 'rock_small',
+  'fence', 'log', 'stump', 'flower_red', 'campfire', 'tent', 'barrel', 'barrels',
+  'sedan', 'taxi', 'van', 'suv', 'hatchback_sports', 'delivery_van',
+];
+
+// Gentle colour grade + vignette, applied before tone mapping.
+const GradeShader = {
+  uniforms: { tDiffuse: { value: null }, saturation: { value: 1.12 }, vignette: { value: 0.28 } },
+  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader: `uniform sampler2D tDiffuse; uniform float saturation; uniform float vignette; varying vec2 vUv;
+    void main(){
+      vec4 c = texture2D(tDiffuse, vUv);
+      float l = dot(c.rgb, vec3(0.2126, 0.7152, 0.0722));
+      c.rgb = mix(vec3(l), c.rgb, saturation);
+      float d = distance(vUv, vec2(0.5));
+      c.rgb *= 1.0 - vignette * smoothstep(0.35, 0.85, d);
+      gl_FragColor = c;
+    }`,
+};
+
+// Dispose geometry/materials of a level object, skipping subtrees shared with the model cache.
+function disposeTree(o, keep) {
+  if (o.userData?.shared) return;
+  o.geometry?.dispose();
+  if (o.material && o.material !== keep) {
+    (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => { m.map?.dispose(); m.dispose(); });
+  }
+  for (const c of o.children) disposeTree(c, keep);
+}
 
 let libsPromise = null;
 const loadLibs = () => {
@@ -33,9 +69,9 @@ const rand = (a, b) => a + Math.random() * (b - a);
 
 const SKIES = {
   day: { top: 0x4f86f7, mid: 0xa8c8ff, bottom: 0xffe2c2, fog: 0xffe2c2, sun: 2.6, hemi: 1.1 },
-  snow: { top: 0x6b7f99, mid: 0xb8c6d9, bottom: 0xe6edf5, fog: 0xdfe7f1, sun: 1.6, hemi: 1.4 },
+  snow: { top: 0x6b7f99, mid: 0xb8c6d9, bottom: 0xe6edf5, fog: 0xdfe7f1, sun: 1.3, hemi: 0.9, env: 0.12, exposure: 0.8 },
   sea: { top: 0x3b6fd1, mid: 0x9cc3f0, bottom: 0xd9ecff, fog: 0xcfe4f7, sun: 2.4, hemi: 1.1 },
-  evening: { top: 0x101a4a, mid: 0x5b3a8a, bottom: 0xff9a62, fog: 0x6b4a7a, sun: 0.9, hemi: 0.7 },
+  evening: { top: 0x101a4a, mid: 0x5b3a8a, bottom: 0xff9a62, fog: 0x6b4a7a, sun: 0.9, hemi: 0.7, env: 0.22 },
 };
 
 export class SeforimGame {
@@ -52,6 +88,7 @@ export class SeforimGame {
     this.time = 0;
     this.clock = new THREE.Clock();
     this.sfx = new Sfx();
+    this.music = new Music(this.sfx);
     this.L = null;
     this.characterKind = 'boy';
     this.hudTimer = 0;
@@ -84,7 +121,13 @@ export class SeforimGame {
     this.composer.addPass(new RenderPass(this.scene, this.camera));
     this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.5, 0.45, 0.9);
     this.composer.addPass(this.bloom);
+    this.composer.addPass(new ShaderPass(GradeShader));
     this.composer.addPass(new OutputPass());
+    // image-based lighting from a procedural studio environment (no download)
+    const pmrem = new THREE.PMREMGenerator(r);
+    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    this.scene.environmentIntensity = 0.45;
+    pmrem.dispose();
 
     this.buildBaseScene();
     this.fadeEl = document.createElement('div');
@@ -95,8 +138,11 @@ export class SeforimGame {
     this.resize();
     this.bindInput();
 
-    this.Jolt = await loadLibs();
+    const [Jolt] = await Promise.all([loadLibs(), preloadModels([...CHARACTER_MODELS, ...PROP_MODELS])]);
     if (this.disposed) return;
+    this.Jolt = Jolt;
+    this.modelsReady = true;
+    this.setCharacter(this.characterKind);
     this.setupPhysics();
     this.loop();
   }
@@ -149,17 +195,20 @@ export class SeforimGame {
     this.arrow.geometry.rotateX(Math.PI / 2);
     this.arrow.visible = false;
     s.add(this.arrow);
-    this.setCharacter(this.characterKind);
   }
 
   setCharacter(kind) {
     this.characterKind = kind;
-    if (!this.scene) return; // applied once the scene is built
-    if (this.hero) {
-      this.scene.remove(this.hero.group);
-      this.hero.group.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); });
+    if (!this.scene || !this.modelsReady) return; // applied once the models are loaded
+    const old = this.hero;
+    this.hero = new Character(kind);
+    if (old) {
+      this.hero.group.position.copy(old.group.position);
+      this.hero.group.rotation.copy(old.group.rotation);
+      this.hero.group.visible = old.group.visible;
+      this.scene.remove(old.group);
+      old.dispose();
     }
-    this.hero = buildCharacter(kind);
     this.scene.add(this.hero.group);
     if (this.L) this.updateCarryVisual();
   }
@@ -360,7 +409,9 @@ export class SeforimGame {
     this.skyUniforms.bottom.value.set(s.bottom);
     this.scene.fog.color.set(s.fog);
     this.sun.intensity = s.sun;
-    this.hemi.intensity = s.hemi;
+    this.hemi.intensity = s.hemi * 0.8;
+    this.scene.environmentIntensity = s.env ?? 0.45;
+    this.renderer.toneMappingExposure = s.exposure ?? 1;
   }
 
   addItem(kind, p, { factIndex = null, carry = false, hidden = false, height = 1.1, colorIndex = 0 } = {}) {
@@ -446,22 +497,43 @@ export class SeforimGame {
     return zone;
   }
 
-  addNpc(p, { speed = 1.6, shirt = null, kind = 'boy', role = 'wander' } = {}) {
+  addNpc(p, { speed = 1.6, look = 'villager', role = 'wander' } = {}) {
     const agent = this.L.crowd.addAgent(p, { radius: 0.45, height: 1.7, maxAcceleration: 8, maxSpeed: speed, collisionQueryRange: 2.5, separationWeight: 2 });
-    const c = buildCharacter(kind);
-    if (shirt !== null) c.group.traverse((o) => { if (o.isMesh && o.material.color?.getHex() === 0xffffff) { o.material = o.material.clone(); o.material.color.set(shirt); } });
-    if (role === 'dancer' && kind === 'boy') {
-      const hat = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.28, 0.25, 12), new THREE.MeshStandardMaterial({ color: 0x111111 }));
-      hat.position.y = 1.72;
-      const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.03, 16), hat.material);
-      brim.position.y = 1.6;
-      c.group.add(hat, brim);
-    }
+    const c = new Character(look, { height: role === 'dancer' ? 1.75 : 1.65 });
     c.group.position.set(p.x, p.y, p.z);
     this.add(c.group);
     const npc = { agent, c, role, phase: Math.random() * 6, target: null, retarget: 0 };
     this.L.npcs.push(npc);
     return npc;
+  }
+
+  /** Place a CC0 prop; colliders follow its bounding box (trees: trunk only). */
+  placeProp(name, x, y, z, { height = null, scale = null, rotY = 0, collide = true, trunk = false, nav = true, occlude = false, shrink = 0.85 } = {}) {
+    const g = prop(name, { height, scale, rotY });
+    g.position.set(x, y, z);
+    const sz = g.userData.size;
+    if (!collide) {
+      this.add(g);
+      return g;
+    }
+    const hx = trunk ? 0.35 : (sz.x / 2) * shrink;
+    const hz = trunk ? 0.35 : (sz.z / 2) * shrink;
+    this.staticBox(x, y + sz.y / 2, z, hx, sz.y / 2, hz, { rotY, mesh: g, nav, occlude });
+    return g;
+  }
+
+  scatterProps(count, names, range, avoid = [], { minH = 1, maxH = 2, collide = false, trunk = false, spacing = 4, keepOut = 9 } = {}) {
+    const L = this.L;
+    let n = 0;
+    for (let tries = 0; tries < count * 30 && n < count; tries++) {
+      const x = rand(-range, range), z = rand(-range, range);
+      if (Math.hypot(x, z) < keepOut) continue;
+      if (avoid.some((o) => Math.hypot(o.x - x, o.z - z) < spacing)) continue;
+      const y = L.heightAt(x, z) - 0.05;
+      this.placeProp(names[Math.floor(Math.random() * names.length)], x, y, z, { height: rand(minH, maxH), rotY: rand(0, Math.PI * 2), collide, trunk });
+      avoid.push({ x, z });
+      n++;
+    }
   }
 
   // ---------------------------------------------------------------- 1: Lubavitch
@@ -488,7 +560,9 @@ export class SeforimGame {
       this.staticBox(x, y + h / 2 - 0.3, z, w / 2, h / 2 + 0.3, dd / 2, { rotY: house.rotation.y, mesh: house });
       placed.push({ x, z });
     }
-    this.scatterTrees(40, 'round', 48, placed);
+    this.scatterProps(34, ['tree_oak', 'tree_fat', 'tree_autumn', 'tree_oak'], 48, placed, { minH: 4.5, maxH: 6.5, collide: true, trunk: true, spacing: 7 });
+    this.scatterProps(40, ['bush', 'bush_large', 'flower_red', 'rock_small'], 46, placed.slice(), { minH: 0.5, maxH: 1.3, spacing: 2.5, keepOut: 6 });
+    this.scatterProps(8, ['log', 'stump', 'rock_large', 'barrel'], 40, placed.slice(), { minH: 0.6, maxH: 1.4, collide: true, spacing: 6 });
     this.buildNav();
     L.spawn = this.navPoint(0, 0);
     const books = [];
@@ -500,7 +574,7 @@ export class SeforimGame {
     }
     for (let i = 0; i < 7; i++) {
       const p = this.pickPoint({ minFromSpawn: 4, spacing: 0, maxR: 40 });
-      if (p) this.addNpc(p, { kind: i % 2 ? 'girl' : 'boy', shirt: [0xe0f2fe, 0xfef3c7, 0xdcfce7][i % 3] });
+      if (p) this.addNpc(p, { look: ['villager', 'villagerW', 'villagerW2'][i % 3] });
     }
     L.objectives = [{ key: 'books', have: 0, need: books.length }];
     L.isDone = () => L.objectives[0].have >= L.objectives[0].need;
@@ -536,7 +610,9 @@ export class SeforimGame {
     }
     const zone = this.addZone(4.5, 0.8, 13.2, 3, 1.4, 'wagon');
     L.wagonSlots = 0;
-    this.scatterTrees(32, 'snow', 44, [{ x: -9, z: -10 }, { x: 6, z: 16 }, { x: 0, z: 0 }]);
+    this.scatterTrees(22, 'snow', 44, [{ x: -9, z: -10 }, { x: 6, z: 16 }, { x: 0, z: 0 }]);
+    this.scatterProps(14, ['tree_pine', 'tree_pine_tall'], 44, [{ x: -9, z: -10 }, { x: 6, z: 16 }], { minH: 5, maxH: 7.5, collide: true, trunk: true, spacing: 6 });
+    this.scatterProps(10, ['rock_small', 'log', 'barrels'], 40, [{ x: -9, z: -10 }, { x: 6, z: 16 }], { minH: 0.6, maxH: 1.2, spacing: 5 });
     this.buildNav();
     L.spawn = this.navPoint(0, 2);
     // crates in front of the library
@@ -633,7 +709,7 @@ export class SeforimGame {
     }
     for (let i = 0; i < 9; i++) {
       const p = this.pickPoint({ minFromSpawn: 3, spacing: 0, maxR: 40 });
-      if (p) this.addNpc(p, { kind: i % 3 === 0 ? 'girl' : 'boy', speed: rand(1.2, 1.9), shirt: [0xffffff, 0xdbeafe, 0xfef9c3][i % 3] });
+      if (p) this.addNpc(p, { look: ['passerby', 'passerbyW', 'chassid2'][i % 3], speed: rand(1.2, 1.9) });
     }
     L.objectives = [{ key: 'camera', have: 0, need: 1 }, { key: 'returned', have: 0, need: books.length }];
     L.isDone = () => L.objectives.every((o) => o.have >= o.need);
@@ -671,25 +747,23 @@ export class SeforimGame {
       this.staticBox(x, h + 0.2, -3, 5.2, 0.2, 6.2, { color: 0x3f3f46, nav: false });
     }
     // across the street
-    for (const x of [-32, -20, -8, 4, 16, 28]) {
-      const h = rand(6, 10);
-      this.staticBox(x, h / 2, 30, 5, h / 2, 5, { color: [0xa16207, 0x92400e, 0x7f1d1d, 0x78716c][Math.floor(Math.random() * 4)] });
+    const blocks = ['building_a', 'building_b', 'building_c', 'building_d', 'building_f', 'building_g', 'building_h'];
+    for (let i = 0, x = -38; x <= 38; i++, x += 12.5) {
+      const name = blocks[i % blocks.length];
+      this.placeProp(name, x, 0, 30, { scale: 9 / 0.94, rotY: Math.PI, occlude: true });
     }
     // parked cars
-    const carColors = [0xef4444, 0x3b82f6, 0xf59e0b, 0x10b981, 0xe5e7eb];
+    const cars = ['sedan', 'taxi', 'van', 'suv', 'hatchback_sports', 'delivery_van', 'sedan'];
     for (let i = 0; i < 7; i++) {
       const x = -40 + i * 12 + rand(-2, 2);
+      if (Math.abs(x) < 11) continue; // keep the front of 770 clear
       const z = i % 2 ? 13.2 : 18.8;
-      const col = carColors[i % carColors.length];
-      this.staticBox(x, 0.6, z, 1.9, 0.5, 0.9, { color: col });
-      this.staticBox(x - 0.2, 1.35, z, 1.1, 0.35, 0.8, { color: 0xbfdbfe, nav: false });
+      this.placeProp(cars[i], x, 0, z, { scale: 4.2 / 2.55, rotY: i % 2 ? Math.PI / 2 : -Math.PI / 2 });
     }
     // trees + lamp posts on the sidewalk
     for (let x = -42; x <= 42; x += 10.5) {
       if (Math.abs(x) < 7) continue;
-      const t = buildTree('round', 1.1);
-      t.position.set(x, 0, 10.5);
-      this.staticBox(x, 1.5, 10.5, 0.3, 1.5, 0.3, { mesh: t, occlude: false });
+      this.placeProp(Math.abs(x) % 2 ? 'tree_oak' : 'tree_fat', x, 0, 10.5, { height: 6, trunk: true });
     }
     for (let x = -36; x <= 36; x += 14) {
       const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 4, 8), new THREE.MeshStandardMaterial({ color: 0x1f2937 }));
@@ -702,9 +776,7 @@ export class SeforimGame {
     for (let i = 0; i < 14; i++) {
       const x = rand(-42, 42), z = rand(-40, -14);
       if (Math.abs(x) < 12 && z > -16) continue;
-      const t = buildTree(i % 2 ? 'round' : 'pine', rand(0.9, 1.3));
-      t.position.set(x, 0, z);
-      this.staticBox(x, 1.5, z, 0.3, 1.5, 0.3, { mesh: t, occlude: false });
+      this.placeProp(['tree_oak', 'tree_fat', 'tree_pine_tall', 'tree_autumn'][i % 4], x, 0, z, { height: rand(5, 7.5), rotY: rand(0, 6), trunk: true });
     }
   }
 
@@ -731,7 +803,7 @@ export class SeforimGame {
     for (let i = 0; i < 18; i++) {
       const ring = i < 10 ? 0 : 1;
       const p = this.L.query.findClosestPoint({ x: rand(-6, 6), y: 0, z: 9 + rand(-3, 3) }).point;
-      const npc = this.addNpc(p, { role: 'dancer', speed: 2.4, kind: 'boy', shirt: 0xffffff });
+      const npc = this.addNpc(p, { role: 'dancer', speed: 2.4, look: ['chassid', 'chassid2', 'chassid3'][i % 3] });
       npc.ring = ring;
       npc.slot = ring === 0 ? i / 10 : (i - 10) / 8;
     }
@@ -744,7 +816,6 @@ export class SeforimGame {
       this.addItem('star', p, { factIndex: i, height: i % 3 === 2 ? 2.3 : 1.2 });
     }
     L.confetti = 0;
-    L.music = 0;
     L.objectives = [{ key: 'stars', have: 0, need: stars.length }];
     L.isDone = () => L.objectives[0].have >= L.objectives[0].need;
   }
@@ -759,7 +830,7 @@ export class SeforimGame {
     L.danceCenter = { x: 0, y: 0, z: 9 };
     for (let i = 0; i < 16; i++) {
       const p = L.query.findClosestPoint({ x: rand(-6, 6), y: 0, z: 9 + rand(-3, 3) }).point;
-      const npc = this.addNpc(p, { role: 'dancer', speed: 2.4, kind: 'boy', shirt: 0xffffff });
+      const npc = this.addNpc(p, { role: 'dancer', speed: 2.4, look: ['chassid', 'chassid2', 'chassid3'][i % 3] });
       npc.ring = i < 9 ? 0 : 1;
       npc.slot = npc.ring === 0 ? i / 9 : (i - 9) / 7;
     }
@@ -770,6 +841,7 @@ export class SeforimGame {
 
   startCinematic() {
     this.sfx.unlock();
+    this.music.play('intro');
     this.setState('cinematic');
   }
 
@@ -838,14 +910,10 @@ export class SeforimGame {
       this.bi.DestroyBody(id);
     }
     this.player = null;
+    for (const n of L.npcs) n.c.dispose();
     for (const o of L.objects) {
       this.scene.remove(o);
-      o.traverse((c) => {
-        c.geometry?.dispose();
-        if (c.material && c.material !== this._crateMat) {
-          (Array.isArray(c.material) ? c.material : [c.material]).forEach((m) => { m.map?.dispose(); m.dispose(); });
-        }
-      });
+      disposeTree(o, this._crateMat);
     }
     L.crowd?.destroy();
     L.query?.destroy();
@@ -862,6 +930,7 @@ export class SeforimGame {
 
   start() {
     this.sfx.unlock();
+    if (this.L) this.music.play(this.L.id);
     this.renderer.domElement.focus();
     if (this.state === 'intro' || this.state === 'paused' || this.state === 'reading') this.setState('playing');
   }
@@ -906,6 +975,7 @@ export class SeforimGame {
       stars = L.time < par ? 3 : L.time < par * 1.7 ? 2 : 1;
     }
     this.sfx.win();
+    this.hero.play('emote-yes', 0.2);
     this.burst(this.hero.group.position, 160, 0xffd54a);
     this.setState('complete');
     this.onEvent({ type: 'complete', chapter: L.id, stars, saved: L.saved, lost: L.lost });
@@ -981,6 +1051,7 @@ export class SeforimGame {
       } else this.updateCamera(dt);
       this.animate(dt);
     }
+    this.hero?.update(dt);
     this.particles.update(dt);
     this.composer.render();
   };
@@ -1051,14 +1122,20 @@ export class SeforimGame {
       this.heroYaw += d * Math.min(1, dt * 12);
     }
     H.rotation.y = this.heroYaw;
-    this.walkPhase = (this.walkPhase || 0) + dt * hs * 2.2;
-    const swing = Math.sin(this.walkPhase) * Math.min(1, hs / 4) * 0.8;
     this.hero.jumpT = Math.max(0, (this.hero.jumpT || 0) - dt);
     const air = !grounded || this.hero.jumpT > 0;
-    this.hero.legL.rotation.x = air ? -0.5 : swing;
-    this.hero.legR.rotation.x = air ? 0.3 : -swing;
-    this.hero.armL.rotation.x = air ? -2.6 : -swing;
-    this.hero.armR.rotation.x = air ? -2.6 : swing;
+    if (this.wasAir && !air && this.lastVy < -7) this.sfx.land();
+    this.wasAir = air;
+    this.lastVy = vy;
+    if (!air && hs > 0.8) {
+      this.stepT = (this.stepT || 0) - dt;
+      if (this.stepT <= 0) { this.sfx.step(); this.stepT = hs > 6.5 ? 0.24 : 0.34; }
+    }
+    if (air) this.hero.play(vy > 0.5 ? 'jump' : 'fall', 0.12, { once: vy > 0.5 });
+    else if (hs > 6.5) this.hero.play('sprint', 0.15, { timeScale: hs / 7 });
+    else if (hs > 0.5) this.hero.play('walk', 0.15, { timeScale: Math.max(0.7, hs / 3.4) });
+    else this.hero.play(L.carried > 0 ? 'holding-both' : 'idle', 0.2);
+    if (!air && hs > 0.5) this.hero.setSpeed(hs > 6.5 ? hs / 7 : Math.max(0.7, hs / 3.4));
     // auto-turn the camera behind the hero when walking (kid-friendly)
     if (hs > 2 && this.time - this.lastDrag > 2 && iz > 0.2) {
       const behind = this.heroYaw + Math.PI;
@@ -1262,14 +1339,6 @@ export class SeforimGame {
       const colors = [0xfde047, 0xf472b6, 0x60a5fa, 0x4ade80, 0xfb923c];
       this.particles.emit({ x: c.x + rand(-8, 8), y: rand(6, 10), z: c.z + rand(-6, 6), count: 40, speed: 5, color: colors[Math.floor(Math.random() * 5)], size: 0.4, life: 2.2, gravity: 3, drag: 1.2 });
     }
-    // a cheerful little tune
-    L.music -= dt;
-    if (L.music <= 0) {
-      const tune = [392, 440, 494, 523, 494, 440, 392, 330, 392, 440, 494, 587, 523, 494, 440, 392];
-      L.note = ((L.note || 0) + 1) % tune.length;
-      this.sfx.tone({ freq: tune[L.note], dur: 0.2, type: 'triangle', gain: 0.035 });
-      L.music = 0.28;
-    }
   }
 
   // ================================================================ visuals
@@ -1290,16 +1359,12 @@ export class SeforimGame {
       g.position.set(a.x, a.y, a.z);
       if (sp > 0.2) g.rotation.y = Math.atan2(v.x, v.z);
       n.phase += dt * (2 + sp * 2.5);
-      const sw = Math.sin(n.phase) * Math.min(1, sp / 2) * 0.7;
-      n.c.legL.rotation.x = sw;
-      n.c.legR.rotation.x = -sw;
+      n.c.update(dt);
       if (n.role === 'dancer') {
-        n.c.armL.rotation.x = -2.8 + Math.sin(n.phase * 1.5) * 0.3;
-        n.c.armR.rotation.x = -2.8 + Math.cos(n.phase * 1.5) * 0.3;
-        g.position.y += Math.abs(Math.sin(n.phase)) * 0.25;
+        n.c.play(sp > 0.4 ? 'sprint' : 'emote-yes', 0.25, { timeScale: sp > 0.4 ? 0.75 : 1 });
+        g.position.y += Math.abs(Math.sin(n.phase * 1.2)) * 0.22;
       } else {
-        n.c.armL.rotation.x = -sw;
-        n.c.armR.rotation.x = sw;
+        n.c.play(sp > 0.3 ? 'walk' : 'idle', 0.3, { timeScale: sp > 0.3 ? Math.max(0.6, sp / 2.4) : 1 });
       }
     }
     for (const an of L.animations) {
@@ -1356,6 +1421,7 @@ export class SeforimGame {
       this.Jolt.destroy(this.quat);
       this.Jolt.destroy(this.jolt);
     }
+    this.music.stop();
     this.sfx.dispose();
     this.scene?.traverse((o) => {
       o.geometry?.dispose();

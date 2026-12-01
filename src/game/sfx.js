@@ -36,6 +36,29 @@ export class Sfx {
     this.tone({ freq: base * 1.5, to: base * 2, dur: 0.18, type: 'sine', gain: 0.1, delay: 0.07 });
   }
 
+  step() {
+    if (!this.ctx || this.muted) return;
+    const ctx = this.ctx;
+    if (!this.stepNoise) {
+      const buf = ctx.createBuffer(1, ctx.sampleRate * 0.06, ctx.sampleRate);
+      const d = buf.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 4);
+      this.stepNoise = buf;
+    }
+    const src = ctx.createBufferSource();
+    src.buffer = this.stepNoise;
+    src.playbackRate.value = 0.8 + Math.random() * 0.4;
+    const f = ctx.createBiquadFilter();
+    f.type = 'lowpass';
+    f.frequency.value = 900;
+    const g = ctx.createGain();
+    g.gain.value = 0.06;
+    src.connect(f).connect(g).connect(ctx.destination);
+    src.start();
+  }
+
+  land() { this.tone({ freq: 140, to: 60, dur: 0.12, type: 'sine', gain: 0.12 }); }
+
   jump() { this.tone({ freq: 220, to: 520, dur: 0.16, type: 'square', gain: 0.04 }); }
   hit() { this.tone({ freq: 300, to: 60, dur: 0.35, type: 'sawtooth', gain: 0.12 }); }
   splash() { this.tone({ freq: 900, to: 120, dur: 0.4, type: 'sine', gain: 0.1 }); }

@@ -652,6 +652,12 @@ export class SeforimGame {
     L.giver.bang = bang;
   }
 
+  /** The UI calls this when a spoken line's length is known, so the next bubble waits for it. */
+  holdSpeech(seconds) {
+    const g = this.L?.giver;
+    if (g) g.nextAt = Math.max(g.nextAt, performance.now() / 1000 + seconds + 0.5);
+  }
+
   updateQuestGiver(dt) {
     const L = this.L;
     const g = L?.giver;
@@ -673,7 +679,7 @@ export class SeforimGame {
         } else {
           g.nextAt = wall + 3.6;
           g.c.play(g.line === 0 ? 'emote-yes' : 'interact-right', 0.2, { once: true });
-          this.onEvent({ type: 'say', name: DIALOGUE[L.id].name, text: lines[g.line] });
+          this.onEvent({ type: 'say', name: DIALOGUE[L.id].name, text: lines[g.line], chapter: L.id, line: g.line });
           this.sfx.tone({ freq: 520 + g.line * 60, to: 600 + g.line * 60, dur: 0.07, type: 'triangle', gain: 0.05 });
         }
       }

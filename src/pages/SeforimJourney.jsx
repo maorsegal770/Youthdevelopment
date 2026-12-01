@@ -37,6 +37,7 @@ const powersFor = (stars) => Object.fromEntries(POWERS.map((p) => [p.id, !!stars
 
 // Recorded narration (ElevenLabs, voice "Bill"; see tools/make-narration.mjs). Bundled as separate files.
 const NARRATION = import.meta.glob('../game/seforim/narration/*.mp3', { eager: true, query: '?url', import: 'default' });
+const sayAudioUrl = (chapter, line, lang) => NARRATION[`../game/seforim/narration/say_${chapter}_${line + 1}_${lang}.mp3`] || '';
 const introAudioUrl = (lang, i) => NARRATION[`../game/seforim/narration/intro_${lang}_${String(i + 1).padStart(2, '0')}.mp3`] || '';
 
 function loadProgress() {
@@ -195,6 +196,17 @@ export default function SeforimJourney({ appMode = false, fullAccess = false }) 
       gameRef.current = null;
     };
   }, []);
+
+  // character voices: play each speech-bubble line and hold the next bubble until it ends
+  useEffect(() => {
+    if (!say || !voiceOn || hud.muted || say.line === undefined) return undefined;
+    const url = sayAudioUrl(say.chapter, say.line, lang);
+    if (!url) return undefined;
+    const a = new Audio(url);
+    a.addEventListener('loadedmetadata', () => gameRef.current?.holdSpeech(a.duration), { once: true });
+    a.play().catch(() => {});
+    return () => { a.pause(); a.removeAttribute('src'); };
+  }, [say, voiceOn, hud.muted, lang]);
 
   const playIntro = async () => {
     setScreen('intro');

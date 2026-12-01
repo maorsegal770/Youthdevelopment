@@ -59,7 +59,15 @@ export class SeforimGame {
 
   // ================================================================ setup
   async init() {
-    const r = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    let r;
+    try {
+      r = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    } catch (e) {
+      // Usually iPhone Lockdown Mode, or a browser/device with 3D graphics turned off.
+      const err = new Error(e?.message || 'WebGL unavailable');
+      err.code = 'webgl';
+      throw err;
+    }
     r.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     r.outputColorSpace = THREE.SRGBColorSpace;
     r.toneMapping = THREE.ACESFilmicToneMapping;
@@ -1349,15 +1357,15 @@ export class SeforimGame {
       this.Jolt.destroy(this.jolt);
     }
     this.sfx.dispose();
-    this.scene.traverse((o) => {
+    this.scene?.traverse((o) => {
       o.geometry?.dispose();
       if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => { m.map?.dispose(); m.dispose(); });
     });
     this._crateMat?.map?.dispose();
     this._crateMat?.dispose();
-    this.composer.dispose();
-    this.renderer.dispose();
-    this.renderer.domElement.remove();
+    this.composer?.dispose();
+    this.renderer?.dispose();
+    this.renderer?.domElement.remove();
     this.fadeEl?.remove();
   }
 }

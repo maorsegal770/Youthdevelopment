@@ -113,7 +113,7 @@ export default function SeforimJourney({ appMode = false }) {
     game.setCharacter(initial.hero);
     game.init()
       .then(() => game.loadChapter('lubavitch', { lang: initial.lang }))
-      .catch((e) => { console.error(e); setError(e?.message || String(e)); });
+      .catch((e) => { console.error(e); setError(e?.code === 'webgl' ? 'webgl' : e?.message || String(e)); });
     return () => {
       window.speechSynthesis?.cancel();
       game.dispose();
@@ -306,7 +306,20 @@ export default function SeforimJourney({ appMode = false }) {
             return <IntroOverlay lang={lang} t={t} idx={introIdx} narration={progress.narration} onToggleNarration={() => update({ narration: !progress.narration })} onSkip={endIntro} />;
           }
           if (error) {
-            content = <Card><h2 className="text-xl font-bold">⚠️</h2><p className="text-sm break-words" dir="ltr">{error}</p></Card>;
+            content = error === 'webgl' ? (
+              <Card>
+                <div className="text-4xl">🔒</div>
+                <h2 className="text-xl font-bold">{t.webglTitle}</h2>
+                <p className="text-sm">{t.webglText}</p>
+                <ol className="text-sm text-start list-decimal ps-6 space-y-1">
+                  {t.webglSteps.map((step) => <li key={step}>{step}</li>)}
+                </ol>
+                <p className="text-xs text-muted-foreground">{t.webglOther}</p>
+                <BigButton onClick={() => window.location.reload()}>{t.retry}</BigButton>
+              </Card>
+            ) : (
+              <Card><h2 className="text-xl font-bold">⚠️</h2><p className="text-sm break-words" dir="ltr">{error}</p></Card>
+            );
           } else if (screen === 'title') {
             content = (
               <Card>

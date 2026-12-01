@@ -48,6 +48,11 @@ export const UI = {
     sound: 'קול',
     restart: 'להתחיל מחדש',
     saved: 'ניצלו',
+    webglTitle: 'המכשיר חוסם גרפיקה בתלת-ממד',
+    webglText: 'המשחק צריך גרפיקה בתלת-ממד (WebGL), והדפדפן חוסם אותה. באייפון זה קורה בדרך כלל כש"מצב נעילה" מופעל.',
+    webglSteps: ['ב-Safari, לחצו על כפתור הגדרות הדף שליד שורת הכתובת', 'בחרו "הגדרות אתר" (Website Settings)', 'כבו את "מצב נעילה" לאתר הזה בלבד', 'הדף ייטען מחדש והמשחק יעבוד'],
+    webglOther: 'במכשיר אחר: עדכנו את הדפדפן או נסו דפדפן אחר.',
+    retry: 'לנסות שוב',
     lost: 'אבדו',
   },
   en: {
@@ -96,6 +101,11 @@ export const UI = {
     sound: 'Sound',
     restart: 'Start over',
     saved: 'saved',
+    webglTitle: 'This device is blocking 3D graphics',
+    webglText: 'The game needs 3D graphics (WebGL) and the browser is blocking it. On iPhone this usually happens when Lockdown Mode is on.',
+    webglSteps: ['In Safari, tap the page settings button next to the address bar', 'Choose "Website Settings"', 'Turn off Lockdown Mode for this site only', 'The page reloads and the game will work'],
+    webglOther: 'On another device: update the browser or try a different one.',
+    retry: 'Try again',
     lost: 'lost',
   },
 };

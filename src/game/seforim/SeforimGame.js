@@ -673,6 +673,123 @@ export class SeforimGame {
     L.highBooks.push({ x, y: y0 + top, z });
   }
 
+  // ---------------------------------------------------------------- celebration: rhythm dance
+  startRhythm() {
+    const L = this.L;
+    L.phase = 'rhythm';
+    this.v3.Set(0, 0, 0);
+    this.bi.SetLinearVelocity(this.player.GetID(), this.v3);
+    this.teleportPlayer({ x: L.danceCenter.x, y: 0, z: L.danceCenter.z });
+    L.zoneDance.mesh.visible = false;
+    L.rhythm = { round: 0, points: 0, maxPoints: 0, notes: [], judge: null, judgeAt: 0, hop: 0, roundDone: false };
+    L.objectives = [{ key: 'days', have: 0, need: 7 }];
+    this.music.play('celebration');
+    this.startRhythmRound();
+  }
+
+  startRhythmRound() {
+    const L = this.L;
+    const R = L.rhythm;
+    const patterns = [
+      [0, 2, 4, 6, 8, 10, 12, 14],
+      [0, 2, 4, 6, 8, 10, 12, 14],
+      [0, 2, 4, 5, 6, 8, 10, 12, 13, 14],
+      [0, 2, 3, 4, 6, 8, 10, 11, 12, 14],
+      [0, 1, 2, 4, 6, 7, 8, 10, 12, 13, 14],
+      [0, 2, 4, 5, 6, 8, 9, 10, 12, 13, 14, 15],
+      [0, 1, 2, 4, 5, 6, 8, 9, 10, 12, 13, 14, 15],
+    ];
+    const beat = this.music.beatDur();
+    const start = this.music.nextBar(2.2); // a little lead-in before the first note
+    R.notes = patterns[Math.min(R.round, 6)].map((b) => ({ t: start + b * beat, result: null }));
+    R.maxPoints += R.notes.length * 2;
+    R.roundDone = false;
+    R.end = start + 16 * beat + 0.4;
+    this.setState('rhythm');
+  }
+
+  /**
+   * Register a tap. `eventTimeStamp` (DOM event.timeStamp) lets us judge the tap by when the
+   * finger actually touched the screen, even if a slow frame delayed this handler.
+   */
+  rhythmHit(eventTimeStamp = null) {
+    const L = this.L;
+    const R = L?.rhythm;
+    if (!R || this.state !== 'rhythm') return;
+    const delay = eventTimeStamp ? Math.max(0, Math.min(0.5, (performance.now() - eventTimeStamp) / 1000)) : 0;
+    const now = this.music.now() - this.rhythmLatency() - delay;
+    let best = null;
+    for (const n of R.notes) {
+      if (n.result) continue;
+      const err = Math.abs(n.t - now);
+      if (!best || err < Math.abs(best.t - now)) best = n;
+    }
+    if (!best) return;
+    const err = Math.abs(best.t - now);
+    if (err > 0.38) return; // too far from any note: ignore the tap
+    best.result = err < 0.12 ? 'perfect' : err < 0.24 ? 'good' : 'miss';
+    R.judge = best.result;
+    R.judgeAt = now;
+    if (best.result !== 'miss') {
+      R.points += best.result === 'perfect' ? 2 : 1;
+      R.hop = 0.35;
+      const P = this.hero.group.position;
+      this.particles.emit({ x: P.x, y: P.y + 1.5, z: P.z, count: best.result === 'perfect' ? 40 : 18, speed: 5, color: best.result === 'perfect' ? 0xfde047 : 0xf472b6, size: 0.4, life: 0.8, gravity: 4 });
+      this.sfx.tone({ freq: best.result === 'perfect' ? 1046 : 784, dur: 0.08, type: 'triangle', gain: 0.06 });
+    }
+  }
+
+  /** Output latency: the sound of a note reaches the ears a little after its scheduled time. */
+  rhythmLatency() {
+    const ctx = this.sfx.ctx;
+    return ctx ? (ctx.outputLatency || ctx.baseLatency || 0) : 0;
+  }
+
+  updateRhythm(dt) {
+    const L = this.L;
+    const R = L.rhythm;
+    const now = this.music.now() - this.rhythmLatency();
+    for (const n of R.notes) {
+      // generous: a tap that arrives late (slow frame) can still claim the note
+      if (!n.result && now - n.t > 0.9) {
+        n.result = 'miss';
+        R.judge = 'miss';
+        R.judgeAt = now;
+      }
+    }
+    // the hero dances in the middle of the circle
+    R.hop = Math.max(0, R.hop - dt);
+    const H = this.hero.group;
+    H.position.set(L.danceCenter.x, Math.sin((R.hop / 0.35) * Math.PI) * 0.6, L.danceCenter.z);
+    H.rotation.y += dt * 1.5;
+    this.hero.play(R.hop > 0 ? 'jump' : 'emote-yes', 0.1);
+    this.updateNpcs(dt);
+    this.celebrate(dt);
+    // camera circles the dance
+    const a = this.time * 0.25;
+    this.camera.position.set(L.danceCenter.x + Math.sin(a) * 10, 6, L.danceCenter.z + Math.cos(a) * 10);
+    this.camera.up.set(0, 1, 0);
+    this.camera.lookAt(L.danceCenter.x, 1.2, L.danceCenter.z);
+    if (!R.roundDone && now > R.end) {
+      R.roundDone = true;
+      R.round += 1;
+      L.objectives[0].have = R.round;
+      this.sfx.win();
+      if (R.round >= 7) {
+        this.complete();
+        return;
+      }
+      this.showFact(R.round - 1); // one fact per day of celebration; continue on dismiss
+    }
+    this.emitHud();
+  }
+
+  getRhythmView() {
+    const R = this.L?.rhythm;
+    if (!R) return null;
+    return { now: this.music.now() - this.rhythmLatency(), notes: R.notes, round: R.round, judge: R.judge, judgeAt: R.judgeAt, beat: this.music.beatDur() };
+  }
+
   // ---------------------------------------------------------------- ship: steering stage
   startSteer() {
     const L = this.L;
@@ -1193,17 +1310,12 @@ export class SeforimGame {
       npc.ring = ring;
       npc.slot = ring === 0 ? i / 10 : (i - 10) / 8;
     }
-    // 7 stars, some up high (jump!)
-    const stars = [];
-    for (let i = 0; i < 7; i++) {
-      const p = this.pickPoint({ minFromSpawn: 6, avoid: stars, spacing: 7, maxR: 38 });
-      if (!p) continue;
-      stars.push(p);
-      this.addItem('star', p, { factIndex: i, height: i % 3 === 2 ? 2.3 : 1.2 });
-    }
+    // a glowing ring in the middle of the dancers: step in to join the dance
+    L.zoneDance = this.addZone(L.danceCenter.x, 0, L.danceCenter.z, 1.4, 1.4, 'dance', 0xf472b6);
     L.confetti = 0;
-    L.objectives = [{ key: 'stars', have: 0, need: stars.length }];
-    L.isDone = () => L.objectives[0].have >= L.objectives[0].need;
+    L.phase = 'walk';
+    L.objectives = [{ key: 'joinDance', have: 0, need: 1 }];
+    L.isDone = () => L.phase === 'rhythm' && L.rhythm && L.rhythm.round >= 7 && L.rhythm.roundDone;
   }
 
   // ---------------------------------------------------------------- intro cutscene
@@ -1316,6 +1428,10 @@ export class SeforimGame {
 
   start() {
     this.sfx.unlock();
+    if (this.state === 'reading' && this.L?.phase === 'rhythm' && this.L.rhythm?.roundDone && this.L.rhythm.round < 7) {
+      this.startRhythmRound();
+      return;
+    }
     if (this.L) this.music.play(this.L.id);
     this.renderer.domElement.focus();
     if (this.state === 'intro' || this.state === 'paused' || this.state === 'reading') this.setState('playing');
@@ -1361,7 +1477,10 @@ export class SeforimGame {
   complete() {
     const L = this.L;
     let stars;
-    if (L.ship) {
+    if (L.rhythm) {
+      const acc = L.rhythm.points / Math.max(1, L.rhythm.maxPoints);
+      stars = acc >= 0.7 ? 3 : acc >= 0.4 ? 2 : 1;
+    } else if (L.ship) {
       const score = L.saved - (L.hits || 0) * 1.5;
       stars = score >= 7 ? 3 : score >= 4 ? 2 : 1;
     }
@@ -1386,7 +1505,10 @@ export class SeforimGame {
     this.onKeyDown = (e) => {
       const k = e.key.toLowerCase();
       if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k) && this.state === 'playing') e.preventDefault();
-      if (k === ' ' && !this.input.keys.has(' ')) this.input.jumpQueued = true;
+      if (k === ' ' && !this.input.keys.has(' ')) {
+        if (this.state === 'rhythm') this.rhythmHit(e.timeStamp);
+        else this.input.jumpQueued = true;
+      }
       if ((k === 'escape' || k === 'p') && !e.repeat) this.togglePause();
       this.input.keys.add(k);
     };
@@ -1435,6 +1557,7 @@ export class SeforimGame {
     const L = this.L;
     if (L && this.player) {
       if (this.state === 'playing') this.update(dt);
+      else if (this.state === 'rhythm') this.updateRhythm(dt);
       else if (this.state === 'cinematic') {
         L.time += dt;
         this.updateNpcs(dt);
@@ -1703,6 +1826,13 @@ export class SeforimGame {
 
   updateZones() {
     const L = this.L;
+    if (L.zoneDance && L.phase === 'walk') {
+      const P = this.hero.group.position;
+      if (Math.hypot(P.x - L.danceCenter.x, P.z - L.danceCenter.z) < 2) {
+        this.startRhythm();
+        return;
+      }
+    }
     if (L.phase === 'street' && L.zoneDoor) {
       const P = this.hero.group.position;
       const d = L.zoneDoor;

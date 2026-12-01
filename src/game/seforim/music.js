@@ -63,7 +63,25 @@ export class Music {
     this.out.connect(this.ctx.destination);
     this.step = 0;
     this.nextTime = this.ctx.currentTime + 0.1;
+    this.t0 = this.nextTime;
     this.timer = setInterval(() => this.schedule(), 50);
+  }
+
+  /** Audio clock (falls back to the page clock when audio is unavailable). */
+  now() {
+    return this.ctx ? this.ctx.currentTime : performance.now() / 1000;
+  }
+
+  beatDur() {
+    return 60 / ((this.theme && this.theme.bpm) || 120);
+  }
+
+  /** Time of the next bar line that is at least `lead` seconds away. */
+  nextBar(lead = 0) {
+    const bar = this.beatDur() * 4;
+    const t0 = this.t0 ?? this.now();
+    const from = this.now() + lead;
+    return t0 + Math.ceil((from - t0) / bar) * bar;
   }
 
   stop() {

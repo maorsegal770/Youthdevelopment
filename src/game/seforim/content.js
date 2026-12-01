@@ -185,10 +185,10 @@ export const CHAPTERS = [
     emoji: '🎉',
     title: { he: 'דידן נצח!', en: 'Didan Notzach!' },
     story: {
-      he: 'ה\' טבת תשמ"ז: השופט פסק שהספרייה שייכת לאגודת חסידי חב"ד! אלפי חסידים רוקדים ב-770. הצטרפו לשמחה ואספו 7 כוכבים – אחד לכל יום של שמחה!',
-      en: '5 Teves 5747: the judge ruled that the library belongs to Agudas Chassidei Chabad! Thousands of Chassidim are dancing at 770. Join the joy and collect 7 stars – one for each day of celebration!',
+      he: 'ה\' טבת תשמ"ז: השופט פסק שהספרייה שייכת לאגודת חסידי חב"ד! אלפי חסידים רוקדים ב-770. היכנסו למעגל ורקדו בקצב – 7 סבבים, אחד לכל יום של שמחה!',
+      en: '5 Teves 5747: the judge ruled that the library belongs to Agudas Chassidei Chabad! Thousands of Chassidim are dancing at 770. Step into the circle and dance to the beat – 7 rounds, one for each day of celebration!',
     },
-    goal: { he: 'אספו 7 כוכבים', en: 'Collect 7 stars' },
+    goal: { he: 'היכנסו למעגל ולחצו בקצב המוזיקה (רווח או כפתור "רקדו!")', en: 'Step into the circle and tap to the beat (Space or the "Dance!" button)' },
     facts: [
       { he: 'פסק הדין ניתן בה\' טבת תשמ"ז והשתרע על 40 עמודים.', en: 'The ruling was given on 5 Teves 5747 and was 40 pages long.' },
       { he: 'השופט קבע: הספרייה שייכת לאגודת חסידי חב"ד.', en: 'The judge decided: the library belongs to Agudas Chassidei Chabad.' },
@@ -327,4 +327,9 @@ export const CLUES = {
 export const CLUE_UI = {
   he: { title: 'מה המצלמה ראתה? 📹', text: 'בצילומים רואים איפה הוסתרו הספרים: ליד', hint: 'חפשו את המקומות האלה במבוך, והביאו כל ספר חזרה למדף בכניסה.' },
   en: { title: 'What did the camera see? 📹', text: 'The footage shows where the books were hidden: next to the', hint: 'Find these places in the maze and bring each book back to the shelf at the entrance.' },
+};
+
+export const RHYTHM_UI = {
+  he: { tap: 'רקדו!', day: 'יום', perfect: 'מצוין! ⭐', good: 'טוב! 👍', miss: 'כמעט…', help: 'לחצו כשהעיגול מגיע לקו' },
+  en: { tap: 'Dance!', day: 'Day', perfect: 'Perfect! ⭐', good: 'Good! 👍', miss: 'Almost…', help: 'Tap when the circle reaches the line' },
 };

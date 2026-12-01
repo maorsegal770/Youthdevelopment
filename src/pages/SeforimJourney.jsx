@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { BookOpen, Home, Maximize2, Pause, Play, Volume2, VolumeX, Star, Lock, RotateCcw, RotateCw, Languages } from 'lucide-react';
 import { SeforimGame } from '@/game/seforim/SeforimGame';
-import { UI, CHAPTERS, QUIZ, SHOP_BOOKS, SHOP_TIPS, INTRO_SCENES, INTRO_UI, TOASTS, CLUES, CLUE_UI } from '@/game/seforim/content';
+import { UI, CHAPTERS, QUIZ, SHOP_BOOKS, SHOP_TIPS, INTRO_SCENES, INTRO_UI, TOASTS, CLUES, CLUE_UI, RHYTHM_UI } from '@/game/seforim/content';
 import Joystick from '@/components/game/Joystick';
 
 const STORE_KEY = 'seforim-journey-v1';
@@ -16,6 +16,8 @@ const OBJECTIVE_LABELS = {
   voyage: { he: 'הדרך לאמריקה (%)', en: 'Way to America (%)' },
   hits: { he: 'פגיעות בקרחונים', en: 'Iceberg bumps' },
   door: { he: 'היכנסו ל-770', en: 'Go into 770' },
+  joinDance: { he: 'היכנסו למעגל הריקודים', en: 'Join the dancing circle' },
+  days: { he: 'ימי שמחה', en: 'Days of joy' },
 };
 
 const DEFAULT_PROGRESS = { unlocked: 1, stars: {}, hero: 'boy', lang: 'he', quizDone: false, introSeen: false, narration: true };
@@ -264,7 +266,7 @@ export default function SeforimJourney({ appMode = false }) {
         <div ref={mountRef} className="absolute inset-0" dir="ltr" />
 
         {/* ---------------- HUD */}
-        {inGame && (st === 'playing' || st === 'paused' || st === 'reading') && (
+        {inGame && (st === 'playing' || st === 'paused' || st === 'reading' || st === 'rhythm') && (
           <div className="absolute top-0 inset-x-0 p-3 flex items-start justify-between gap-2 pointer-events-none">
             <div className="rounded-2xl bg-black/50 backdrop-blur px-4 py-2 text-white space-y-1 max-w-[60%]">
               <div className="text-xs opacity-75">{chapter?.emoji} {t.chapter} {chapterIndex + 1}: {chapter?.title[lang]}</div>
@@ -327,6 +329,8 @@ export default function SeforimJourney({ appMode = false }) {
             </div>
           </div>
         )}
+
+        {inGame && st === 'rhythm' && <RhythmLane gameRef={gameRef} lang={lang} />}
 
         {/* ---------------- overlays */}
         {(() => {
@@ -509,6 +513,57 @@ export default function SeforimJourney({ appMode = false }) {
           );
         })()}
       </div>
+    </div>
+  );
+}
+
+const LEAD = 2.4; // seconds a note is visible before it reaches the line
+
+function RhythmLane({ gameRef, lang }) {
+  const ui = RHYTHM_UI[lang];
+  const [view, setView] = useState(null);
+  useEffect(() => {
+    let raf;
+    const tick = () => {
+      setView(gameRef.current?.getRhythmView() || null);
+      raf = requestAnimationFrame(tick);
+    };
+    tick();
+    return () => cancelAnimationFrame(raf);
+  }, [gameRef]);
+  if (!view) return null;
+  const showJudge = view.judge && view.now - view.judgeAt < 0.6;
+  return (
+    <div className="absolute inset-x-0 bottom-0 p-3 flex flex-col items-center gap-2 pointer-events-none" dir="ltr">
+      <div className="text-white font-extrabold text-lg drop-shadow" dir={lang === 'he' ? 'rtl' : 'ltr'}>
+        {ui.day} <bdi dir="ltr">{Math.min(7, view.round + 1)}/7</bdi>
+      </div>
+      <div className="relative w-full max-w-2xl h-20 rounded-2xl bg-black/55 backdrop-blur overflow-hidden border border-white/20">
+        <div className="absolute top-0 bottom-0 w-1.5 bg-amber-300 shadow-[0_0_16px_rgba(252,211,77,0.9)]" style={{ left: '18%' }} />
+        <div className="absolute top-1/2 -translate-y-1/2 w-14 h-14 rounded-full border-4 border-amber-300/70" style={{ left: 'calc(18% - 1.75rem + 3px)' }} />
+        {view.notes.map((n, i) => {
+          const x = 18 + ((n.t - view.now) / LEAD) * 80;
+          if (x < -10 || x > 105) return null;
+          const color = n.result === 'perfect' ? 'bg-yellow-300' : n.result === 'good' ? 'bg-pink-400' : n.result === 'miss' ? 'bg-slate-500/60' : 'bg-white';
+          return (
+            <div key={i} className={`absolute top-1/2 -translate-y-1/2 w-10 h-10 rounded-full ${color} shadow-lg flex items-center justify-center text-lg`} style={{ left: `calc(${x}% - 1.25rem)` }}>
+              {n.result ? '' : '📖'}
+            </div>
+          );
+        })}
+        {showJudge && (
+          <div className="absolute inset-0 flex items-center justify-center text-2xl font-extrabold text-white drop-shadow" dir={lang === 'he' ? 'rtl' : 'ltr'}>
+            {ui[view.judge]}
+          </div>
+        )}
+      </div>
+      <div className="text-white/80 text-xs" dir={lang === 'he' ? 'rtl' : 'ltr'}>{ui.help}</div>
+      <button
+        onPointerDown={(e) => { e.preventDefault(); gameRef.current?.rhythmHit(e.timeStamp); }}
+        className="pointer-events-auto touch-none w-28 h-28 rounded-full bg-gradient-to-b from-pink-400 to-rose-600 text-white text-2xl font-extrabold shadow-2xl active:scale-95 border-4 border-white/70"
+      >
+        {ui.tap}
+      </button>
     </div>
   );
 }

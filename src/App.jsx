@@ -22,6 +22,7 @@ import Podcast from '@/pages/Podcast';
 import Projects from '@/pages/Projects';
 import Tours from '@/pages/Tours';
 const Game = lazy(() => import('@/pages/Game'));
+const SeforimJourney = lazy(() => import('@/pages/SeforimJourney'));
 
 const AuthenticatedApp = () => {
   const { isLoadingAuth, isLoadingPublicSettings, authError, navigateToLogin } = useAuth();
@@ -63,6 +64,7 @@ const AuthenticatedApp = () => {
           <Route path="/podcast" element={<Podcast />} />
           <Route path="/projects" element={<Projects />} />
           <Route path="/tours" element={<Tours />} />
+          <Route path="/seforim" element={<Suspense fallback={<div className="p-8 text-center text-muted-foreground">טוען משחק…</div>}><SeforimJourney /></Suspense>} />
           <Route path="/game" element={<Suspense fallback={<div className="p-8 text-center text-muted-foreground">טוען משחק…</div>}><Game /></Suspense>} />
         </Route>
       </Route>

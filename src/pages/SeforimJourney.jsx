@@ -1,0 +1,459 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { BookOpen, Home, Maximize2, Pause, Play, Volume2, VolumeX, Star, Lock, RotateCcw, RotateCw, Languages } from 'lucide-react';
+import { SeforimGame } from '@/game/seforim/SeforimGame';
+import { UI, CHAPTERS, QUIZ, SHOP_BOOKS, SHOP_TIPS } from '@/game/seforim/content';
+import Joystick from '@/components/game/Joystick';
+
+const STORE_KEY = 'seforim-journey-v1';
+const OBJECTIVE_LABELS = {
+  books: { he: 'ספרים', en: 'Books' },
+  crates: { he: 'ארגזים ברכבת', en: 'Crates on the train' },
+  saved: { he: 'ארגזים שניצלו', en: 'Crates saved' },
+  lost: { he: 'נפלו למים', en: 'Fell in the sea' },
+  camera: { he: 'מצלמה נסתרת', en: 'Hidden camera' },
+  returned: { he: 'ספרים שהוחזרו למדף', en: 'Books back on the shelf' },
+  stars: { he: 'כוכבים', en: 'Stars' },
+};
+
+function loadProgress() {
+  try {
+    const p = JSON.parse(localStorage.getItem(STORE_KEY));
+    if (p && typeof p === 'object') return { unlocked: 1, stars: {}, hero: 'boy', lang: 'he', quizDone: false, ...p };
+  } catch { /* ignore */ }
+  return { unlocked: 1, stars: {}, hero: 'boy', lang: 'he', quizDone: false };
+}
+
+function saveProgress(p) {
+  try { localStorage.setItem(STORE_KEY, JSON.stringify(p)); } catch { /* ignore */ }
+}
+
+function speak(text, lang) {
+  try {
+    const synth = window.speechSynthesis;
+    if (!synth) return;
+    synth.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = lang === 'he' ? 'he-IL' : 'en-US';
+    u.rate = 0.9;
+    synth.speak(u);
+  } catch { /* speech not available */ }
+}
+
+function Stars({ n, size = 'w-6 h-6' }) {
+  return (
+    <div className="flex gap-1 justify-center" dir="ltr">
+      {[0, 1, 2].map((i) => (
+        <Star key={i} className={`${size} ${i < n ? 'fill-amber-400 text-amber-400' : 'text-slate-300'}`} />
+      ))}
+    </div>
+  );
+}
+
+const Card = ({ children, wide = false }) => (
+  <div className={`w-full ${wide ? 'max-w-2xl' : 'max-w-md'} max-h-full overflow-y-auto rounded-3xl bg-white/95 dark:bg-slate-900/95 backdrop-blur shadow-2xl p-5 md:p-6 text-center space-y-4`}>
+    {children}
+  </div>
+);
+
+const BigButton = ({ children, onClick, color = 'from-amber-400 to-orange-500', disabled }) => (
+  <button
+    onClick={onClick}
+    disabled={disabled}
+    className={`w-full rounded-2xl bg-gradient-to-l ${color} text-white font-bold text-xl py-3 shadow-lg hover:brightness-110 active:scale-[0.98] transition disabled:opacity-50`}
+  >
+    {children}
+  </button>
+);
+
+export default function SeforimJourney() {
+  const wrapRef = useRef(null);
+  const mountRef = useRef(null);
+  const gameRef = useRef(null);
+  const [progress, setProgress] = useState(loadProgress);
+  const [screen, setScreen] = useState('title');
+  const [hud, setHud] = useState({ state: 'loading', objectives: [] });
+  const [fact, setFact] = useState(null);
+  const [result, setResult] = useState(null);
+  const [error, setError] = useState(null);
+  const [touch, setTouch] = useState(false);
+  const lang = progress.lang;
+  const t = UI[lang];
+  const dir = lang === 'he' ? 'rtl' : 'ltr';
+
+  const update = useCallback((patch) => {
+    setProgress((p) => {
+      const next = { ...p, ...patch };
+      saveProgress(next);
+      return next;
+    });
+  }, []);
+
+  useEffect(() => {
+    setTouch(window.matchMedia?.('(pointer: coarse)').matches ?? false);
+    const game = new SeforimGame(mountRef.current, {
+      onHud: setHud,
+      onEvent: (e) => {
+        if (e.type === 'fact') setFact(e);
+        if (e.type === 'complete') setResult(e);
+      },
+    });
+    gameRef.current = game;
+    if (import.meta.env.DEV) window.__seforimGame = game;
+    const initial = loadProgress();
+    game.setCharacter(initial.hero);
+    game.init()
+      .then(() => game.loadChapter('lubavitch', { lang: initial.lang }))
+      .catch((e) => { console.error(e); setError(e?.message || String(e)); });
+    return () => {
+      window.speechSynthesis?.cancel();
+      game.dispose();
+      gameRef.current = null;
+    };
+  }, []);
+
+  const openChapter = async (index, { quizDone = progress.quizDone } = {}) => {
+    const ch = CHAPTERS[index];
+    setResult(null);
+    setFact(null);
+    if (ch.id === 'home') { setScreen('shop'); return; }
+    if (ch.id === 'celebration' && !quizDone) { setScreen('quiz'); return; }
+    setScreen('game');
+    try {
+      await gameRef.current.loadChapter(ch.id, { lang });
+    } catch (e) {
+      console.error(e);
+      setError(e?.message || String(e));
+    }
+  };
+
+  const finishChapter = () => {
+    const idx = CHAPTERS.findIndex((c) => c.id === result.chapter);
+    const stars = { ...progress.stars, [result.chapter]: Math.max(progress.stars[result.chapter] || 0, result.stars) };
+    update({ stars, unlocked: Math.max(progress.unlocked, idx + 2) });
+    openChapter(idx + 1);
+  };
+
+  const dismissFact = () => {
+    window.speechSynthesis?.cancel();
+    setFact(null);
+    gameRef.current?.start();
+  };
+
+  const fullscreen = () => {
+    if (document.fullscreenElement) document.exitFullscreen();
+    else wrapRef.current?.requestFullscreen?.();
+  };
+
+  const chapterIndex = CHAPTERS.findIndex((c) => c.id === hud.chapter);
+  const chapter = CHAPTERS[chapterIndex];
+  const totalStars = Object.values(progress.stars).reduce((a, b) => a + b, 0);
+  const inGame = screen === 'game';
+  const st = hud.state;
+
+  return (
+    <div className="space-y-3" dir={dir}>
+      <div className="flex items-center justify-between flex-wrap gap-2">
+        <div>
+          <h1 className="text-2xl md:text-3xl font-bold flex items-center gap-2">
+            <BookOpen className="w-7 h-7 text-amber-600" /> {t.title}
+          </h1>
+          <p className="text-muted-foreground text-sm">{t.subtitle}</p>
+        </div>
+        <button
+          onClick={() => update({ lang: lang === 'he' ? 'en' : 'he' })}
+          className="flex items-center gap-1.5 rounded-xl border px-3 py-2 text-sm font-medium hover:bg-muted"
+        >
+          <Languages className="w-4 h-4" /> {t.lang}
+        </button>
+      </div>
+
+      <div
+        ref={wrapRef}
+        className="relative w-full overflow-hidden rounded-2xl bg-slate-900 shadow-xl select-none"
+        style={{ height: 'max(500px, calc(100vh - 12rem))' }}
+      >
+        <div ref={mountRef} className="absolute inset-0" dir="ltr" />
+
+        {/* ---------------- HUD */}
+        {inGame && (st === 'playing' || st === 'paused' || st === 'reading') && (
+          <div className="absolute top-0 inset-x-0 p-3 flex items-start justify-between gap-2 pointer-events-none">
+            <div className="rounded-2xl bg-black/50 backdrop-blur px-4 py-2 text-white space-y-1 max-w-[60%]">
+              <div className="text-xs opacity-75">{chapter?.emoji} {t.chapter} {chapterIndex + 1}: {chapter?.title[lang]}</div>
+              {hud.objectives.filter((o) => o.key !== 'lost' || o.have > 0).map((o) => (
+                <div key={o.key} className="font-bold text-sm md:text-base flex items-center gap-2">
+                  <span className={o.need && o.have >= o.need ? 'text-emerald-300' : ''}>
+                    {o.need && o.have >= o.need ? '✅ ' : ''}{OBJECTIVE_LABELS[o.key][lang]}:
+                  </span>
+                  <span className="tabular-nums" dir="ltr">{o.need ? `${o.have}/${o.need}` : o.have}</span>
+                </div>
+              ))}
+              {hud.carried > 0 && <div className="text-amber-300 text-sm font-bold">📚 {t.carrying}: {hud.carried}</div>}
+            </div>
+            <div className="flex gap-2 pointer-events-auto">
+              <button onClick={() => gameRef.current?.toggleMute()} className="rounded-xl bg-black/50 p-2.5 text-white" aria-label={t.sound}>
+                {hud.muted ? <VolumeX className="w-5 h-5" /> : <Volume2 className="w-5 h-5" />}
+              </button>
+              <button onClick={() => gameRef.current?.togglePause()} className="rounded-xl bg-black/50 p-2.5 text-white" aria-label={t.paused}>
+                {st === 'paused' ? <Play className="w-5 h-5" /> : <Pause className="w-5 h-5" />}
+              </button>
+              <button onClick={fullscreen} className="rounded-xl bg-black/50 p-2.5 text-white" aria-label="fullscreen">
+                <Maximize2 className="w-5 h-5" />
+              </button>
+            </div>
+          </div>
+        )}
+
+        {inGame && st === 'playing' && touch && (
+          <>
+            <Joystick gameRef={gameRef} />
+            <div className="absolute bottom-8 right-6 flex flex-col items-center gap-3" dir="ltr">
+              <div className="flex gap-3">
+                <button className="w-12 h-12 rounded-full bg-white/25 border border-white/50 text-white flex items-center justify-center touch-none" onPointerDown={() => gameRef.current?.rotateCamera(0.5)} aria-label="rotate left"><RotateCcw className="w-5 h-5" /></button>
+                <button className="w-12 h-12 rounded-full bg-white/25 border border-white/50 text-white flex items-center justify-center touch-none" onPointerDown={() => gameRef.current?.rotateCamera(-0.5)} aria-label="rotate right"><RotateCw className="w-5 h-5" /></button>
+              </div>
+              <button className="w-20 h-20 rounded-full bg-amber-400/90 text-amber-950 font-bold shadow-lg active:scale-95 touch-none" onPointerDown={() => { if (gameRef.current) gameRef.current.input.jumpQueued = true; }}>
+                {t.jump}
+              </button>
+            </div>
+          </>
+        )}
+
+        {/* ---------------- overlays */}
+        {(() => {
+          let content = null;
+          if (error) {
+            content = <Card><h2 className="text-xl font-bold">⚠️</h2><p className="text-sm break-words" dir="ltr">{error}</p></Card>;
+          } else if (screen === 'title') {
+            content = (
+              <Card>
+                <div className="text-5xl">📚✨</div>
+                <h2 className="text-3xl font-extrabold bg-gradient-to-l from-amber-500 to-rose-500 bg-clip-text text-transparent">{t.title}</h2>
+                <p className="text-muted-foreground">{t.subtitle}</p>
+                <div>
+                  <p className="font-semibold mb-2">{t.chooseHero}</p>
+                  <div className="grid grid-cols-2 gap-3">
+                    {['boy', 'girl'].map((h) => (
+                      <button
+                        key={h}
+                        onClick={() => { update({ hero: h }); gameRef.current?.setCharacter(h); }}
+                        className={`rounded-2xl border-2 p-3 text-lg font-bold transition ${progress.hero === h ? 'border-amber-500 bg-amber-50 dark:bg-amber-950' : 'border-transparent bg-muted'}`}
+                      >
+                        <div className="text-4xl">{h === 'boy' ? '👦' : '👧'}</div>
+                        {t[h]}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <BigButton onClick={() => setScreen('map')} disabled={st === 'loading' && !hud.chapter}>
+                  {hud.chapter ? t.play : t.loading}
+                </BigButton>
+                <p className="text-xs text-muted-foreground">{touch ? t.touchControls : t.controls}</p>
+              </Card>
+            );
+          } else if (screen === 'map') {
+            content = (
+              <Card wide>
+                <h2 className="text-2xl font-bold">🗺️ {t.map}</h2>
+                <div className="flex items-center justify-center gap-1 text-amber-600 font-bold"><Star className="w-5 h-5 fill-amber-400 text-amber-400" /> {totalStars}</div>
+                <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+                  {CHAPTERS.map((c, i) => {
+                    const locked = i + 1 > progress.unlocked;
+                    return (
+                      <button
+                        key={c.id}
+                        disabled={locked}
+                        onClick={() => openChapter(i)}
+                        className={`relative rounded-2xl p-3 border-2 transition ${locked ? 'bg-muted/60 border-transparent opacity-60' : 'bg-gradient-to-b from-amber-50 to-orange-100 dark:from-slate-800 dark:to-slate-700 border-amber-300 hover:scale-[1.03]'}`}
+                      >
+                        <div className="text-xs text-muted-foreground">{t.chapter} {i + 1}</div>
+                        <div className="text-4xl my-1">{locked ? '🔒' : c.emoji}</div>
+                        <div className="font-bold">{c.title[lang]}</div>
+                        {!locked && c.id !== 'home' && <Stars n={progress.stars[c.id] || 0} size="w-4 h-4" />}
+                        {locked && <Lock className="w-4 h-4 absolute top-2 left-2 text-muted-foreground" />}
+                      </button>
+                    );
+                  })}
+                </div>
+                <button className="text-xs text-muted-foreground underline" onClick={() => { update({ unlocked: 1, stars: {}, quizDone: false }); }}>{t.restart}</button>
+              </Card>
+            );
+          } else if (screen === 'quiz') {
+            content = <Quiz lang={lang} t={t} onDone={() => { update({ quizDone: true }); openChapter(CHAPTERS.findIndex((c) => c.id === 'celebration'), { quizDone: true }); }} />;
+          } else if (screen === 'shop') {
+            content = <Shop lang={lang} t={t} coins={Math.max(3, totalStars)} onDone={() => setScreen('cert')} />;
+          } else if (screen === 'cert') {
+            content = (
+              <Card>
+                <div className="rounded-2xl border-4 border-double border-amber-500 p-5 space-y-3 bg-amber-50 dark:bg-slate-800">
+                  <div className="text-5xl">🏅</div>
+                  <h2 className="text-2xl font-extrabold text-amber-700 dark:text-amber-400">{t.certTitle}</h2>
+                  <p>{t.certText}</p>
+                  <div className="flex items-center justify-center gap-1 font-bold"><Star className="w-5 h-5 fill-amber-400 text-amber-400" /> {totalStars}</div>
+                  <p className="text-sm text-muted-foreground">{lang === 'he' ? "ה' טבת – דידן נצח!" : 'Hey Teves – Didan Notzach!'}</p>
+                </div>
+                <BigButton onClick={() => setScreen('map')} color="from-emerald-400 to-teal-500">{t.backToMap}</BigButton>
+              </Card>
+            );
+          } else if (inGame && (st === 'loading' || !chapter)) {
+            content = (
+              <Card>
+                <div className="mx-auto w-12 h-12 border-4 border-amber-200 border-t-amber-500 rounded-full animate-spin" />
+                <p className="font-bold">{t.loading}</p>
+              </Card>
+            );
+          } else if (inGame && st === 'intro') {
+            content = (
+              <Card>
+                <div className="text-5xl">{chapter.emoji}</div>
+                <div className="text-sm text-muted-foreground">{t.chapter} {chapterIndex + 1}</div>
+                <h2 className="text-3xl font-extrabold">{chapter.title[lang]}</h2>
+                <p className="text-lg leading-relaxed">{chapter.story[lang]}</p>
+                <div className="rounded-xl bg-amber-100 dark:bg-amber-950 text-amber-900 dark:text-amber-200 font-bold py-2">🎯 {chapter.goal[lang]}</div>
+                <button onClick={() => speak(`${chapter.title[lang]}. ${chapter.story[lang]} ${chapter.goal[lang]}`, lang)} className="text-sm underline text-muted-foreground">🔊 {t.listen}</button>
+                <BigButton onClick={() => gameRef.current?.start()}>{t.start}</BigButton>
+                <button onClick={() => setScreen('map')} className="text-sm text-muted-foreground flex items-center gap-1 mx-auto"><Home className="w-4 h-4" /> {t.backToMap}</button>
+              </Card>
+            );
+          } else if (inGame && st === 'reading' && fact) {
+            const text = CHAPTERS.find((c) => c.id === fact.chapter).facts[fact.index][lang];
+            content = (
+              <Card>
+                <div className="text-4xl">💡</div>
+                <h3 className="text-xl font-extrabold text-amber-600">{t.didYouKnow}</h3>
+                <p className="text-xl leading-relaxed font-medium">{text}</p>
+                <button onClick={() => speak(text, lang)} className="rounded-xl bg-muted px-4 py-2 text-sm font-semibold">🔊 {t.listen}</button>
+                <BigButton onClick={dismissFact} color="from-sky-400 to-indigo-500">{t.gotIt}</BigButton>
+              </Card>
+            );
+          } else if (inGame && st === 'paused') {
+            content = (
+              <Card>
+                <h2 className="text-2xl font-bold">{t.paused}</h2>
+                <BigButton onClick={() => gameRef.current?.start()}>{t.resume}</BigButton>
+                <button onClick={() => setScreen('map')} className="text-sm text-muted-foreground flex items-center gap-1 mx-auto"><Home className="w-4 h-4" /> {t.backToMap}</button>
+              </Card>
+            );
+          } else if (inGame && st === 'complete' && result) {
+            content = (
+              <Card>
+                <div className="text-5xl">🎉</div>
+                <h2 className="text-2xl font-extrabold">{t.complete}</h2>
+                <Stars n={result.stars} size="w-10 h-10" />
+                {result.chapter === 'ship' && (
+                  <div className="space-y-1">
+                    <p className="font-bold">{lang === 'he' ? `הצלתם ${result.saved} ארגזים!` : `You saved ${result.saved} crates!`}</p>
+                    <p className="text-sm text-muted-foreground">{CHAPTERS[2].facts[2][lang]}</p>
+                  </div>
+                )}
+                <BigButton onClick={finishChapter} color="from-emerald-400 to-teal-500">{t.nextChapter} {lang === 'he' ? '←' : '→'}</BigButton>
+                <button onClick={() => { const idx = CHAPTERS.findIndex((c) => c.id === result.chapter); const stars = { ...progress.stars, [result.chapter]: Math.max(progress.stars[result.chapter] || 0, result.stars) }; update({ stars, unlocked: Math.max(progress.unlocked, idx + 2) }); setScreen('map'); }} className="text-sm text-muted-foreground flex items-center gap-1 mx-auto"><Home className="w-4 h-4" /> {t.backToMap}</button>
+              </Card>
+            );
+          }
+          if (!content) return null;
+          const dim = screen !== 'game' || st !== 'reading';
+          return (
+            <div className={`absolute inset-0 flex items-center justify-center p-3 md:p-6 ${dim ? 'bg-gradient-to-b from-indigo-950/50 via-indigo-950/20 to-indigo-950/60' : 'bg-black/30'}`}>
+              {content}
+            </div>
+          );
+        })()}
+      </div>
+    </div>
+  );
+}
+
+function Quiz({ lang, t, onDone }) {
+  const [i, setI] = useState(0);
+  const [feedback, setFeedback] = useState(null);
+  const q = QUIZ[i];
+  const choose = (k) => {
+    if (k === q.answer) {
+      setFeedback('right');
+      setTimeout(() => {
+        setFeedback(null);
+        if (i + 1 < QUIZ.length) setI(i + 1);
+        else onDone();
+      }, 900);
+    } else setFeedback('wrong');
+  };
+  return (
+    <Card>
+      <div className="text-4xl">⚖️</div>
+      <h2 className="text-xl font-extrabold">{t.quizTitle}</h2>
+      <div className="flex gap-1 justify-center">
+        {QUIZ.map((_, k) => <div key={k} className={`h-2 w-8 rounded-full ${k < i ? 'bg-emerald-500' : k === i ? 'bg-amber-500' : 'bg-muted'}`} />)}
+      </div>
+      <p className="text-sm text-muted-foreground">{t.question} {i + 1}/{QUIZ.length}</p>
+      <p className="text-xl font-bold">{q.q[lang]}</p>
+      <div className="grid gap-2">
+        {q.options.map((o, k) => (
+          <button key={k} onClick={() => choose(k)} className="rounded-2xl border-2 border-muted bg-muted/40 hover:border-amber-400 py-3 px-4 text-lg font-semibold transition">
+            {o[lang]}
+          </button>
+        ))}
+      </div>
+      <div className="h-7 font-bold">
+        {feedback === 'right' && <span className="text-emerald-600">{t.quizRight}</span>}
+        {feedback === 'wrong' && <span className="text-orange-600">{t.quizWrong}</span>}
+      </div>
+    </Card>
+  );
+}
+
+function Shop({ lang, t, coins, onDone }) {
+  const [step, setStep] = useState(0);
+  const [left, setLeft] = useState(coins + 1);
+  const [shelf, setShelf] = useState([]);
+  const buy = (b) => {
+    if (left < b.price) return;
+    setLeft(left - b.price);
+    setShelf([...shelf, b]);
+  };
+  return (
+    <Card wide>
+      <div className="text-4xl">📚</div>
+      <h2 className="text-2xl font-extrabold">{t.shopTitle}</h2>
+      {step === 0 ? (
+        <>
+          <p className="text-lg">{t.shopIntro}</p>
+          <div className="text-5xl" dir="ltr">💵💵</div>
+          <p className="font-bold">{t.tzedakahStep}</p>
+          <div className="text-6xl">🫙</div>
+          <BigButton onClick={() => setStep(1)} color="from-emerald-400 to-green-600">{t.putTzedakah}</BigButton>
+        </>
+      ) : (
+        <>
+          <p>{t.buyStep}</p>
+          <div className="font-bold text-amber-600">🪙 {t.coins}: <span dir="ltr">{left}</span></div>
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
+            {SHOP_BOOKS.map((b) => (
+              <button
+                key={b.id}
+                onClick={() => buy(b)}
+                disabled={left < b.price}
+                className="rounded-xl p-2 border bg-white dark:bg-slate-800 hover:scale-[1.03] transition disabled:opacity-40"
+              >
+                <div className="mx-auto w-10 h-14 rounded-sm shadow-md border-l-4 border-amber-300" style={{ background: b.color }} />
+                <div className="font-bold text-sm mt-1">{b.name[lang]}</div>
+                <div className="text-xs text-muted-foreground" dir="ltr">🪙 {b.price}</div>
+              </button>
+            ))}
+          </div>
+          <div>
+            <div className="text-sm font-bold mb-1">{t.myShelf}</div>
+            <div className="min-h-[70px] rounded-xl bg-amber-900/90 p-2 flex items-end gap-1 overflow-x-auto border-b-8 border-amber-950">
+              {shelf.map((b, k) => (
+                <div key={k} title={b.name[lang]} className="w-7 h-14 rounded-sm shadow flex items-center justify-center text-[9px] text-white font-bold [writing-mode:vertical-rl]" style={{ background: b.color }}>
+                  {b.name[lang]}
+                </div>
+              ))}
+            </div>
+          </div>
+          <p className="text-sm text-muted-foreground">💡 {SHOP_TIPS[shelf.length % SHOP_TIPS.length][lang]}</p>
+          <BigButton onClick={onDone} disabled={shelf.length === 0} color="from-amber-400 to-rose-500">{t.finish}</BigButton>
+        </>
+      )}
+    </Card>
+  );
+}

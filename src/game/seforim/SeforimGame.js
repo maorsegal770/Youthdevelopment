@@ -457,7 +457,8 @@ export class SeforimGame {
   applySky(name) {
     if (this.L) this.L.skyName = name;
     const style = STYLES[this.styleName];
-    const st = style?.sky && name !== 'sea' && name !== 'snow' ? style.sky : null;
+    const st = style?.skies?.[name] || (style?.sky && name !== 'sea' && name !== 'snow' ? style.sky : null);
+    this.water.material.color.set(st?.water ?? 0x1e6fb8);
     const s = st ? { ...SKIES[name], ...st } : SKIES[name];
     // post-processing grade + bloom
     const gr = style?.grade || { saturation: 1.12, vignette: 0.28, tint: [1, 1, 1], outline: 0, posterize: 0, paper: 0 };
@@ -947,7 +948,7 @@ export class SeforimGame {
     this.setGravity(0, -20, 0);
     this.scene.fog.near = 140;
     this.scene.fog.far = 360;
-    this.skyUniforms.sunDir.value.set(-0.3, 0.45, -0.85).normalize(); // sun behind the ship: no glare ahead
+    this.skyUniforms.sunDir.value.set(-0.3, this.styleName === 'gold' ? 0.14 : 0.45, -0.85).normalize(); // sun behind the ship: no glare ahead
     this.onEvent({ type: 'toast', key: 'takeHelm' });
     this.sfx.tone({ freq: 330, to: 660, dur: 0.4, type: 'triangle', gain: 0.1 });
     this.emitHud(true);

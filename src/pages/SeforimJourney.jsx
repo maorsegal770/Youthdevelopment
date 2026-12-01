@@ -4,7 +4,7 @@ import { SeforimGame } from '@/game/seforim/SeforimGame';
 import { UI, CHAPTERS, QUIZ, SHOP_BOOKS, SHOP_TIPS, INTRO_SCENES, INTRO_UI, TOASTS, CLUES, CLUE_UI, RHYTHM_UI, HEROES, POWERS, EXTRA_UI, STORE_UI, FUNNEL_UI } from '@/game/seforim/content';
 import { STORE, decodeCode, loadLicense, saveLicense } from '@/game/seforim/license';
 import Joystick from '@/components/game/Joystick';
-import { STYLES, STYLE_UI } from '@/game/seforim/styles';
+import { STYLE_UI } from '@/game/seforim/styles';
 import '@fontsource/frank-ruhl-libre/hebrew-900.css';
 import '@fontsource/frank-ruhl-libre/latin-900.css';
 import '@fontsource/suez-one/hebrew.css';
@@ -28,7 +28,10 @@ const OBJECTIVE_LABELS = {
   days: { he: 'ימי שמחה', en: 'Days of joy' },
 };
 
-const DEFAULT_PROGRESS = { unlocked: 1, stars: {}, hero: 'boy', lang: 'he', quizDone: false, introSeen: false, narration: false, played: false, cards: [], style: 'classic' };
+const DEFAULT_PROGRESS = { unlocked: 1, stars: {}, hero: 'boy', lang: 'he', quizDone: false, introSeen: false, narration: false, played: false, cards: [], style: 'gold' };
+
+// The game's art direction (chosen: golden sunset). Other styles stay available in styles.js.
+const ART_STYLE = 'gold';
 
 const powersFor = (stars) => Object.fromEntries(POWERS.map((p) => [p.id, !!stars[p.after]]));
 
@@ -72,17 +75,20 @@ function Stars({ n, size = 'w-6 h-6' }) {
   );
 }
 
+// Parchment cards with a gold rim – the golden-sunset UI. Deliberately the same in light and dark mode.
 const Card = ({ children, wide = false }) => (
-  <div className={`w-full ${wide ? 'max-w-2xl' : 'max-w-md'} max-h-full overflow-y-auto rounded-3xl bg-white/95 dark:bg-slate-900/95 backdrop-blur shadow-2xl p-5 md:p-6 text-center space-y-4`}>
+  <div className={`seforim-card w-full ${wide ? 'max-w-2xl' : 'max-w-md'} max-h-full overflow-y-auto rounded-3xl bg-gradient-to-b from-[#fffaf0]/97 to-[#f8ead2]/97 text-[#3a2414] border-2 border-[#e6c48a] backdrop-blur shadow-[0_20px_60px_rgba(60,20,10,0.45)] p-5 md:p-6 text-center space-y-4`}>
     {children}
   </div>
 );
 
-const BigButton = ({ children, onClick, color = 'from-amber-400 to-orange-500', disabled }) => (
+// All main buttons share the golden-hour gradient so the UI reads as one world.
+// eslint-disable-next-line no-unused-vars
+const BigButton = ({ children, onClick, color, disabled }) => (
   <button
     onClick={onClick}
     disabled={disabled}
-    className={`w-full rounded-2xl bg-gradient-to-l ${color} text-white font-bold text-xl py-3 shadow-lg hover:brightness-110 active:scale-[0.98] transition disabled:opacity-50`}
+    className="w-full rounded-2xl bg-gradient-to-b from-[#ffd98a] to-[#d9782b] text-[#3b1a05] font-extrabold text-xl py-3 border-2 border-[#fff0c8] shadow-[0_8px_24px_rgba(217,120,43,0.45)] hover:brightness-105 active:scale-[0.98] transition disabled:opacity-50"
   >
     {children}
   </button>
@@ -176,7 +182,7 @@ export default function SeforimJourney({ appMode = false, fullAccess = false }) 
     const initial = loadProgress();
     game.setCharacter(initial.hero);
     game.powers = powersFor(initial.stars || {});
-    game.styleName = initial.style || 'classic';
+    game.styleName = ART_STYLE;
     game.init()
       .then(() => game.loadChapter('lubavitch', { lang: initial.lang }))
       .catch((e) => { console.error(e); setError(e?.code === 'webgl' ? 'webgl' : e?.message || String(e)); });
@@ -334,7 +340,10 @@ export default function SeforimJourney({ appMode = false, fullAccess = false }) 
   const st = hud.state;
 
   return (
-    <div className={appMode ? 'flex flex-col h-full' : 'space-y-3'} dir={dir}>
+    <div className={`seforim-ui ${appMode ? 'flex flex-col h-full' : 'space-y-3'}`} dir={dir}>
+      <style>{`.seforim-ui .seforim-card h2, .seforim-ui .seforim-card h3 { font-family: "Frank Ruhl Libre", serif; font-weight: 900; color: #5a2a10; }
+        .seforim-ui .seforim-card .text-muted-foreground { color: #7a5a40; }
+        .seforim-ui .seforim-card .bg-muted { background: #f1dfbf; }`}</style>
       <div className={`items-center justify-between flex-wrap gap-2 ${appMode ? 'hidden' : 'flex'}`}>
         <div>
           <h1 className="text-2xl md:text-3xl font-bold flex items-center gap-2">
@@ -360,7 +369,7 @@ export default function SeforimJourney({ appMode = false, fullAccess = false }) 
         {/* ---------------- HUD */}
         {inGame && (st === 'playing' || st === 'paused' || st === 'reading' || st === 'rhythm') && (
           <div className="absolute top-0 inset-x-0 p-3 flex items-start justify-between gap-2 pointer-events-none">
-            <div className="rounded-2xl bg-black/50 backdrop-blur px-4 py-2 text-white space-y-1 max-w-[60%]">
+            <div className="rounded-2xl bg-[#2a1220]/60 border border-[#ffcf8a]/30 backdrop-blur px-4 py-2 text-[#fff3dc] space-y-1 max-w-[60%]">
               <div className="text-xs opacity-75">{chapter?.emoji} {t.chapter} {chapterIndex + 1}: {chapter?.title[lang]}</div>
               {hud.score > 0 && <div className="text-lg font-black text-amber-300 tabular-nums">⭐ <bdi>{hud.score.toLocaleString()}</bdi></div>}
               {hud.objectives.filter((o) => o.key !== 'lost' || o.have > 0).map((o) => (
@@ -433,7 +442,7 @@ export default function SeforimJourney({ appMode = false, fullAccess = false }) 
 
         {inGame && banner && st !== 'complete' && (
           <div key={banner.id} className="absolute inset-x-0 bottom-28 md:bottom-6 flex justify-center px-3 pointer-events-none z-10 animate-in fade-in slide-in-from-bottom-4 duration-500">
-            <div className="max-w-xl rounded-2xl bg-white/95 text-slate-900 shadow-2xl border-2 border-amber-300 px-4 py-2.5 flex gap-3 items-start" dir={dir}>
+            <div className="max-w-xl rounded-2xl bg-[#fffaf0]/97 text-[#3a2414] shadow-2xl border-2 border-[#e6c48a] px-4 py-2.5 flex gap-3 items-start" dir={dir}>
               <span className="text-2xl">💡</span>
               <div>
                 <div className="text-xs font-bold text-amber-700">{t.didYouKnow}</div>
@@ -476,19 +485,12 @@ export default function SeforimJourney({ appMode = false, fullAccess = false }) 
           } else if (screen === 'title') {
             const fu = FUNNEL_UI[lang];
             const ready = !!hud.chapter;
-            const sty = progress.style || 'classic';
-            const ui = STYLE_UI[sty] || STYLE_UI.classic;
-            const pickStyle = (k) => { update({ style: k }); gameRef.current?.setStyle(k); };
+            const sty = ART_STYLE;
+            const ui = STYLE_UI[sty];
             return (
               <div className={`absolute inset-0 flex flex-col justify-between ${ui.overlay} animate-in fade-in duration-700`}>
                 <div className="flex justify-between items-start p-3 gap-2" dir="ltr">
-                  <div className="flex flex-wrap gap-1.5" dir={dir}>
-                    {Object.keys(STYLES).map((k) => (
-                      <button key={k} onClick={() => pickStyle(k)} className={`rounded-full text-xs font-bold px-2.5 py-1 border ${sty === k ? 'bg-white text-slate-900 border-white' : 'bg-black/30 text-white border-white/30 backdrop-blur'}`}>
-                        {STYLES[k].name[lang]}
-                      </button>
-                    ))}
-                  </div>
+                  <span />
                   <button onClick={() => update({ lang: lang === 'he' ? 'en' : 'he' })} className={`rounded-full backdrop-blur text-sm font-semibold px-3 py-1.5 border flex items-center gap-1.5 ${sty === 'paint' ? 'bg-[#3b2a1a]/80 text-white border-[#3b2a1a]' : 'bg-white/20 text-white border-white/30'}`}>
                     <Languages className="w-4 h-4" /> {t.lang}
                   </button>
@@ -733,10 +735,10 @@ function SpeechBubble({ gameRef, say, lang }) {
     : { left: '50%', bottom: '1.25rem', transform: 'translateX(-50%)' };
   return (
     <div className="absolute pointer-events-none z-10 max-w-[min(22rem,80%)]" style={style} dir={lang === 'he' ? 'rtl' : 'ltr'}>
-      <div key={say.text[lang]} className="relative rounded-2xl bg-white text-slate-900 px-4 py-2.5 shadow-xl border-2 border-amber-300 animate-in fade-in zoom-in-95">
+      <div key={say.text[lang]} className="relative rounded-2xl bg-[#fffaf0] text-[#3a2414] px-4 py-2.5 shadow-xl border-2 border-[#e6c48a] animate-in fade-in zoom-in-95">
         <div className="text-[11px] font-bold text-amber-700">{say.name[lang]}</div>
         <div className="text-base font-semibold leading-snug">{say.text[lang]}</div>
-        <div className="absolute left-1/2 -bottom-2 w-4 h-4 bg-white border-b-2 border-r-2 border-amber-300 rotate-45 -translate-x-1/2" />
+        <div className="absolute left-1/2 -bottom-2 w-4 h-4 bg-[#fffaf0] border-b-2 border-r-2 border-[#e6c48a] rotate-45 -translate-x-1/2" />
       </div>
     </div>
   );

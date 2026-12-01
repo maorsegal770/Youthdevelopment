@@ -14,6 +14,27 @@ export const STYLES = {
       hemi: 0.7, hemiSky: 0xffb47a, hemiGround: 0x4a2c5e, env: 0.2, exposure: 1.0,
       fogNear: 22, fogFar: 120,
     },
+    // per-chapter variants of the same golden hour
+    skies: {
+      snow: {
+        top: 0x2a2f6e, mid: 0xb87a8f, bottom: 0xffc49a, fog: 0xe9c0a8,
+        sun: 2.4, sunColor: 0xffb27a, sunDir: [-0.85, 0.18, 0.5],
+        hemi: 0.7, hemiSky: 0xffc9a0, hemiGround: 0x5a4a8a, env: 0.12, exposure: 0.85,
+        fogNear: 55, fogFar: 210,
+      },
+      sea: {
+        top: 0x23306e, mid: 0xd07a6a, bottom: 0xffc27a, fog: 0xf0b48a,
+        sun: 3.0, sunColor: 0xffa860, sunDir: [0.75, 0.2, 0.62],
+        hemi: 0.8, hemiSky: 0xffc89a, hemiGround: 0x3a3a6e, env: 0.2, exposure: 1.0,
+        fogNear: 40, fogFar: 200, water: 0x5a5a9a,
+      },
+      evening: {
+        top: 0x1a1640, mid: 0x7a3f6e, bottom: 0xff9a5a, fog: 0x6e3f5a,
+        sun: 1.2, sunColor: 0xff9a5a, sunDir: [-0.8, 0.1, 0.55],
+        hemi: 0.6, hemiSky: 0xd88aa0, hemiGround: 0x2a1a3a, env: 0.12, exposure: 1.0,
+        fogNear: 25, fogFar: 140, stars: 0.6,
+      },
+    },
     grade: { saturation: 1.18, vignette: 0.45, tint: [1.12, 0.97, 0.82], outline: 0, posterize: 0, paper: 0 },
     bloom: { strength: 0.75, threshold: 0.82, radius: 0.55 },
     windows: 1.4,

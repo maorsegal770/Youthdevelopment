@@ -16,6 +16,8 @@ export default defineConfig({
     outDir: process.env.PWA_OUT || path.join(repo, 'pwa/dist'),
     emptyOutDir: true,
     modulePreload: false,
+    // INLINE_ASSETS=1 bundles the 3D models into main.js (single-file hosts such as claude.ai pages)
+    assetsInlineLimit: process.env.INLINE_ASSETS ? 100 * 1024 * 1024 : 4096,
     chunkSizeWarningLimit: 8000,
     // fixed file names: sw.js precaches them by name
     rollupOptions: { output: { entryFileNames: 'assets/main.js', chunkFileNames: 'assets/[name].js', assetFileNames: 'assets/[name][extname]' } },

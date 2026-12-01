@@ -116,10 +116,10 @@ export const CHAPTERS = [
     emoji: '🏡',
     title: { he: 'ליובאוויטש', en: 'Lubavitch' },
     story: {
-      he: 'עוד מימי הרביים הראשונים אספו בחב"ד ספרים וכתבי יד. הסתובבו בעיירה ואספו את הספרים של הרביים!',
-      en: 'Since the days of the first Rebbes, Chabad collected books and manuscripts. Walk around the town and gather the Rebbes\' books!',
+      he: 'עוד מימי הרביים הראשונים אספו בחב"ד ספרים וכתבי יד. הסתובבו בעיירה ואספו את הספרים של הרביים – חלקם מחכים בראש מגדלי הארגזים! קפצו מארגז לארגז, או עלו במעלית.',
+      en: 'Since the days of the first Rebbes, Chabad collected books and manuscripts. Walk around the town and gather the Rebbes\' books – some are waiting on top of the crate towers! Jump from crate to crate, or ride the lift.',
     },
-    goal: { he: 'אספו 6 ספרים', en: 'Collect 6 books' },
+    goal: { he: 'אספו 6 ספרים (3 מהם בראש המגדלים)', en: 'Collect 6 books (3 are on top of the towers)' },
     facts: [
       { he: 'עוד מימי הרביים הראשונים של חב"ד היה קיים אוסף ספרים וכתבי יד.', en: 'Since the time of the first Chabad Rebbes there was a collection of books and manuscripts.' },
       { he: 'לאדמו"ר הזקן היה אוסף של כ-100 ספרים – כמות גדולה מאוד ברוסיה של אותם ימים.', en: 'The Alter Rebbe had about 100 books – a very large number in Russia in those days.' },

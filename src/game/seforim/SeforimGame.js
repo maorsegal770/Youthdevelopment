@@ -560,17 +560,33 @@ export class SeforimGame {
       this.staticBox(x, y + h / 2 - 0.3, z, w / 2, h / 2 + 0.3, dd / 2, { rotY: house.rotation.y, mesh: house });
       placed.push({ x, z });
     }
+    // climbing towers made of crates, with a book waiting on top (one has a lift)
+    L.highBooks = [];
+    L.lifts = [];
+    const towerSpots = [];
+    for (let tries = 0; tries < 300 && towerSpots.length < 3; tries++) {
+      const a = rand(0, Math.PI * 2), d = rand(13, 30);
+      const x = Math.cos(a) * d, z = Math.sin(a) * d;
+      if ([...placed, ...towerSpots].some((o) => Math.hypot(o.x - x, o.z - z) < 10)) continue;
+      towerSpots.push({ x, z });
+    }
+    towerSpots.forEach((t, i) => this.buildCrateTower(t.x, t.z, i, i === 2));
+    placed.push(...towerSpots);
     this.scatterProps(34, ['tree_oak', 'tree_fat', 'tree_autumn', 'tree_oak'], 48, placed, { minH: 4.5, maxH: 6.5, collide: true, trunk: true, spacing: 7 });
     this.scatterProps(40, ['bush', 'bush_large', 'flower_red', 'rock_small'], 46, placed.slice(), { minH: 0.5, maxH: 1.3, spacing: 2.5, keepOut: 6 });
     this.scatterProps(8, ['log', 'stump', 'rock_large', 'barrel'], 40, placed.slice(), { minH: 0.6, maxH: 1.4, collide: true, spacing: 6 });
     this.buildNav();
     L.spawn = this.navPoint(0, 0);
     const books = [];
-    for (let i = 0; i < 6; i++) {
+    L.highBooks.forEach((p, i) => {
+      books.push(p);
+      this.addItem('book', p, { factIndex: i * 2 + 1, colorIndex: i * 2 + 1, height: 1.0 });
+    });
+    for (let i = 0; books.length < 6 && i < 6; i++) {
       const p = this.pickPoint({ minFromSpawn: 8, avoid: books, spacing: 10, maxR: 44 });
       if (!p) continue;
       books.push(p);
-      this.addItem('book', p, { factIndex: i, colorIndex: i });
+      this.addItem('book', p, { factIndex: [0, 2, 4][i] ?? i, colorIndex: i * 2 });
     }
     for (let i = 0; i < 7; i++) {
       const p = this.pickPoint({ minFromSpawn: 4, spacing: 0, maxR: 40 });
@@ -578,6 +594,78 @@ export class SeforimGame {
     }
     L.objectives = [{ key: 'books', have: 0, need: books.length }];
     L.isDone = () => L.objectives[0].have >= L.objectives[0].need;
+  }
+
+  /** A column of stacked crates from the ground (y0) up to the absolute height topY. */
+  crateColumn(x, y0, z, half, topY) {
+    const base = y0 - 0.4; // sunk a little into the ground
+    const h = topY - base;
+    const g = new THREE.Group();
+    const layers = Math.max(1, Math.round(h / 0.9));
+    const lh = h / layers;
+    for (let j = 0; j < layers; j++) {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(half * 2, lh, half * 2), this.crateMaterial());
+      m.position.set(0, j * lh + lh / 2, 0);
+      m.rotation.y = (j % 2) * 0.12 - 0.06;
+      m.castShadow = m.receiveShadow = true;
+      g.add(m);
+    }
+    g.position.set(x, base, z);
+    this.staticBox(x, base + h / 2, z, half, h / 2, half, { mesh: g });
+  }
+
+  buildCrateTower(x, z, idx, withLift) {
+    const L = this.L;
+    const y0 = L.heightAt(x, z);
+    const top = 4.4; // tower platform height above its base
+    this.crateColumn(x, y0, z, 1.3, y0 + top);
+    if (!withLift) {
+      // spiral of stepping columns rising evenly from the tower's base height
+      for (let k = 0; k < 5; k++) {
+        const a = k * 0.95 + idx * 2;
+        const cx = x + Math.cos(a) * 2.7, cz = z + Math.sin(a) * 2.7;
+        const stepTop = y0 + 0.8 * (k + 1);
+        this.crateColumn(cx, Math.min(L.heightAt(cx, cz), stepTop - 0.5), cz, 0.9, stepTop);
+        (L.towerSteps ||= []).push({ tower: idx, k, x: cx, y: stepTop, z: cz });
+      }
+    } else {
+      // a wooden lift that rises to the top and comes back down
+      const J = this.Jolt;
+      const lx = x + 3.1, lz = z;
+      const ly = L.heightAt(lx, lz);
+      const body = this.addBody(this.boxShape(0.7, 0.12, 0.7), lx, ly + 0.15, lz, J.EMotionType_Kinematic, MOVING, { friction: 1 });
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.24, 1.4), new THREE.MeshStandardMaterial({ map: this.plankTexture(), roughness: 0.9 }));
+      mesh.castShadow = mesh.receiveShadow = true;
+      const postMat = new THREE.MeshStandardMaterial({ color: 0x6b4423, roughness: 1 });
+      for (const dz of [-0.9, 0.9]) {
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.18, top + 1.6, 0.18), postMat);
+        post.position.set(lx, ly + (top + 1.6) / 2, lz + dz);
+        post.castShadow = true;
+        this.add(post);
+      }
+      const beam = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.2, 2.0), postMat);
+      beam.position.set(lx, ly + top + 1.6, lz);
+      this.add(mesh, beam);
+      L.lifts.push({ body, mesh, x: lx, z: lz, y0: ly + 0.15, y1: y0 + top - 0.1, t: 0 });
+    }
+    L.highBooks.push({ x, y: y0 + top, z });
+  }
+
+  updateLifts(dt) {
+    for (const lf of this.L.lifts || []) {
+      lf.t += dt;
+      const ph = (lf.t / 9) % 1; // 9 s cycle: wait, rise, wait, descend
+      let k;
+      if (ph < 0.2) k = 0;
+      else if (ph < 0.5) k = (ph - 0.2) / 0.3;
+      else if (ph < 0.7) k = 1;
+      else k = 1 - (ph - 0.7) / 0.3;
+      k = k * k * (3 - 2 * k);
+      const y = lf.y0 + (lf.y1 - lf.y0) * k;
+      this.rv3.Set(lf.x, y, lf.z);
+      this.bi.MoveKinematic(lf.body.GetID(), this.rv3, this.quat, dt);
+      lf.mesh.position.set(lf.x, y, lf.z);
+    }
   }
 
   // ---------------------------------------------------------------- 2: Riga & Otwock
@@ -1088,7 +1176,7 @@ export class SeforimGame {
     const grounded = gap < 0.25 || (Math.abs(vy) < 0.3 && Math.abs(this.prevVy) < 0.3);
     this.prevVy = vy;
     const speed = k.has('shift') ? 8 : 6;
-    const blend = Math.min(1, (grounded ? 10 : 3) * dt);
+    const blend = Math.min(1, (grounded ? 10 : 6) * dt);
     if (len > 0.05) {
       vx += (dx * speed - vx) * blend;
       vz += (dz * speed - vz) * blend;
@@ -1108,6 +1196,7 @@ export class SeforimGame {
     this.v3.Set(0, 0, 0);
     this.bi.SetAngularVelocity(id, this.v3);
 
+    this.updateLifts(dt);
     this.jolt.Step(dt, dt > 1 / 55 ? 2 : 1);
 
     // ---- sync hero

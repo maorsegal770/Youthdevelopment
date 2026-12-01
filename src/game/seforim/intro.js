@@ -27,9 +27,70 @@ function textSprite(text, color, size = 3) {
   return s;
 }
 
+
+// Chabad sefarim for the library shelves (title, spine colour, size, number of volumes).
+const SEFARIM = [
+  { t: 'תניא', c: '#4a1414', tall: 0.95, thick: 0.34, vols: 1 },
+  { t: 'לקוטי שיחות', c: '#1c2742', tall: 1.05, thick: 0.3, vols: 6 },
+  { t: 'תורה אור', c: '#3a2416', tall: 0.95, thick: 0.34, vols: 1 },
+  { t: 'לקוטי תורה', c: '#3a2416', tall: 0.95, thick: 0.36, vols: 1 },
+  { t: 'ספר המאמרים', c: '#16301f', tall: 1.0, thick: 0.28, vols: 6 },
+  { t: 'אגרות קודש', c: '#4a1414', tall: 1.0, thick: 0.3, vols: 6 },
+  { t: 'שולחן ערוך הרב', c: '#2b1b10', tall: 1.08, thick: 0.34, vols: 5 },
+  { t: 'צמח צדק', c: '#1c2742', tall: 1.05, thick: 0.3, vols: 4 },
+  { t: 'דרך מצותיך', c: '#3a2416', tall: 0.95, thick: 0.3, vols: 1 },
+  { t: 'ספר השיחות', c: '#16301f', tall: 0.95, thick: 0.26, vols: 6 },
+  { t: 'אור התורה', c: '#2b1b10', tall: 1.05, thick: 0.3, vols: 6 },
+  { t: 'היום יום', c: '#1c2742', tall: 0.82, thick: 0.24, vols: 1 },
+  { t: 'סידור תהלת ה\'', c: '#2b1b10', tall: 0.85, thick: 0.3, vols: 1 },
+  { t: 'חומש', c: '#4a1414', tall: 0.95, thick: 0.3, vols: 5 },
+  { t: 'תהילים', c: '#16301f', tall: 0.82, thick: 0.26, vols: 1 },
+  { t: 'רמב"ם', c: '#1c2742', tall: 1.0, thick: 0.3, vols: 4 },
+  { t: 'דרך אמונה', c: '#3a2416', tall: 0.9, thick: 0.24, vols: 1 },
+  { t: 'ספר המנהגים', c: '#4a1414', tall: 0.85, thick: 0.22, vols: 1 },
+];
+const HEB_NUM = ['א', 'ב', 'ג', 'ד', 'ה', 'ו'];
+const spineCache = new Map();
+
+function spineMaterials(set, vol) {
+  const key = `${set.t}|${vol}`;
+  if (!spineCache.has(key)) {
+    const tex = canvasTexture(96, 320, (g, w, h) => {
+      g.fillStyle = set.c;
+      g.fillRect(0, 0, w, h);
+      const shade = g.createLinearGradient(0, 0, w, 0);
+      shade.addColorStop(0, 'rgba(0,0,0,0.35)');
+      shade.addColorStop(0.5, 'rgba(255,255,255,0.06)');
+      shade.addColorStop(1, 'rgba(0,0,0,0.35)');
+      g.fillStyle = shade;
+      g.fillRect(0, 0, w, h);
+      g.fillStyle = '#d4af37';
+      for (const y of [18, 26, h - 30, h - 22]) g.fillRect(6, y, w - 12, 3);
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.direction = 'rtl';
+      const words = set.t.split(' ');
+      const size = Math.min(26, Math.floor((w - 10) / Math.max(...words.map((x) => x.length)) * 1.6));
+      g.font = `bold ${size}px "Frank Ruehl CLM", "David Libre", serif`;
+      words.forEach((word, i) => g.fillText(word, w / 2, 70 + i * (size + 6)));
+      if (vol >= 0) {
+        g.font = 'bold 26px serif';
+        g.fillText(HEB_NUM[vol] || '', w / 2, h - 60);
+      }
+    });
+    const side = new THREE.MeshStandardMaterial({ color: new THREE.Color(set.c), roughness: 0.75 });
+    const pages = new THREE.MeshStandardMaterial({ color: 0xe9dfc6, roughness: 0.95 });
+    const spine = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.6, metalness: 0.05 });
+    // box faces: +x, -x, +y, -y, +z (spine, toward the room), -z
+    spineCache.set(key, [side, side, pages, pages, spine, side]);
+  }
+  return spineCache.get(key);
+}
+
 export function buildIntroSets(game) {
   const L = game.L;
   const ui = INTRO_UI[L.lang] || INTRO_UI.he;
+  spineCache.clear(); // the previous level disposed these materials
   L.intro = {};
   const I = L.intro;
 
@@ -47,8 +108,8 @@ export function buildIntroSets(game) {
   const ceiling = new THREE.Mesh(new THREE.BoxGeometry(26, 0.3, 16), wallMat);
   ceiling.position.set(LIB.x, 8, LIB.z);
   game.add(floor, back, left, right, ceiling);
+  // Chabad sefarim: dark spines with gold Hebrew titles, in multi-volume sets
   I.libBooks = [];
-  const colors = [0x1d4ed8, 0xb91c1c, 0x047857, 0x7c2d12, 0x6d28d9, 0xa16207, 0x334155, 0x7f1d1d];
   for (let s = 0; s < 5; s++) {
     const shelf = buildBookshelf();
     shelf.scale.setScalar(1.4);
@@ -57,20 +118,25 @@ export function buildIntroSets(game) {
     game.add(shelf);
     for (let row = 0; row < 3; row++) {
       let x = -2.5;
-      while (x < 2.4) {
-        const w = 0.22 + Math.random() * 0.16;
-        const h = 0.8 + Math.random() * 0.3;
-        const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.7), new THREE.MeshStandardMaterial({ color: colors[Math.floor(Math.random() * colors.length)], roughness: 0.7 }));
-        b.position.set(sx + x + w / 2, 0.14 + row * 1.33 + 0.08 + h / 2, LIB.z - 6.9 + 0.45);
-        b.castShadow = true;
-        game.add(b);
-        I.libBooks.push(b);
-        x += w + 0.03;
+      while (x < 2.3) {
+        const set = SEFARIM[Math.floor(Math.random() * SEFARIM.length)];
+        const w = set.thick * (0.9 + Math.random() * 0.15);
+        const h = set.tall;
+        const vols = set.vols > 1 ? Math.min(set.vols, 2 + Math.floor(Math.random() * 4)) : 1;
+        for (let vol = 0; vol < vols && x < 2.3; vol++) {
+          const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.7), spineMaterials(set, set.vols > 1 ? vol : -1));
+          b.position.set(sx + x + w / 2, 0.14 + row * 1.33 + 0.08 + h / 2, LIB.z - 6.9 + 0.45);
+          b.castShadow = true;
+          game.add(b);
+          I.libBooks.push(b);
+          x += w + 0.015;
+        }
+        x += 0.05;
       }
     }
   }
-  // books that will vanish in scene 3: a spread from the middle shelves
-  I.vanish = I.libBooks.filter((_, i) => i % 5 === 2).slice(0, 18);
+  // books that will vanish in scene 3: spread over the shelves in front of the camera
+  I.vanish = I.libBooks.filter((b, i) => Math.abs(b.position.x - LIB.x) < 5 && i % 3 === 1).slice(0, 18);
   for (const [dx, i] of [[-8, 0], [0, 1], [8, 2]]) {
     const lamp = new THREE.PointLight(0xffd59a, 25 + i, 14, 1.6);
     lamp.position.set(LIB.x + dx, 6.5, LIB.z - 1);
@@ -83,8 +149,8 @@ export function buildIntroSets(game) {
   I.spyCam.scale.setScalar(0.8);
   game.add(I.spyCam);
   I.recLight = I.spyCam.children[3];
-  I.question = textSprite('?', '#fbbf24', 3.2);
-  I.question.position.set(LIB.x, 3.6, LIB.z - 4);
+  I.question = textSprite('?', '#fbbf24', 1.5);
+  I.question.position.set(LIB.x, 2.5, LIB.z - 4.6);
   I.check = textSprite('✓', '#4ade80', 0.7);
   I.check.position.set(LIB.x + 0.95, 5.05, LIB.z - 6.1);
   game.add(I.question, I.check);
@@ -274,7 +340,7 @@ function shots(L) {
   return [
     [v(0, 8, 44), v(0, 6, 0), v(0, 3.6, 9), v(0, 3.4, 0)],
     [v(MAP.x + 16, 17, MAP.z + 13), v(MAP.x + 9, 0, MAP.z - 1), v(MAP.x - 9, 17, MAP.z + 13), v(MAP.x - 8, 0, MAP.z - 1)],
-    [v(LIB.x, 3.2, LIB.z + 6.5), v(LIB.x, 3, LIB.z - 6), v(LIB.x, 3.3, LIB.z + 1.5), v(LIB.x, 3, LIB.z - 6)],
+    [v(LIB.x, 3.2, LIB.z + 4), v(LIB.x, 2.6, LIB.z - 6.5), v(LIB.x, 2.4, LIB.z - 2.6), v(LIB.x, 2.1, LIB.z - 6.5)],
     [v(LIB.x + 2.5, 5.2, LIB.z - 1.5), v(LIB.x + 0.2, 4.6, LIB.z - 6.3), v(LIB.x + 0.7, 4.9, LIB.z - 3.8), v(LIB.x + 0.2, 4.6, LIB.z - 6.3)],
     [v(0, 3.5, 22), v(0, 7.6, 2), v(0, 6.5, 12), v(0, 7.9, 2)],
     [v(COURT.x - 12, 4.5, COURT.z + 27), v(COURT.x, 4.5, COURT.z), v(COURT.x + 0.5, 3, COURT.z + 15.5), v(COURT.x, 2.6, COURT.z + 10)],
@@ -356,7 +422,7 @@ export function updateCinematic(game, dt) {
       });
       I.question.visible = c.t > 0.82;
       I.question.material.opacity = Math.min(1, (c.t - 0.82) * 8);
-      I.question.position.y = 3.6 + Math.sin(time * 3) * 0.15;
+      I.question.position.y = 2.5 + Math.sin(time * 3) * 0.1;
       break;
     }
     case 3:

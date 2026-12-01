@@ -333,3 +333,47 @@ export const RHYTHM_UI = {
   he: { tap: 'רקדו!', day: 'יום', perfect: 'מצוין! ⭐', good: 'טוב! 👍', miss: 'כמעט…', help: 'לחצו כשהעיגול מגיע לקו' },
   en: { tap: 'Dance!', day: 'Day', perfect: 'Perfect! ⭐', good: 'Good! 👍', miss: 'Almost…', help: 'Tap when the circle reaches the line' },
 };
+
+// Quest-giver characters. Lines are shown one after another as speech bubbles.
+export const DIALOGUE = {
+  lubavitch: {
+    name: { he: 'ר\' שמואל, תושב העיירה', en: 'Reb Shmuel, a townsman' },
+    lines: [
+      { he: 'שלום! ברוכים הבאים לליובאוויטש 👋', en: 'Shalom! Welcome to Lubavitch 👋' },
+      { he: 'הרוח פיזרה את הספרים של הרביים בכל העיירה.', en: 'The wind scattered the Rebbes\' books all over town.' },
+      { he: 'שלושה מהם נחתו על מגדלי הארגזים – תצטרכו לקפוץ!', en: 'Three of them landed on the crate towers – you\'ll have to jump!' },
+    ],
+  },
+  otwock: {
+    name: { he: 'הכרטיסן של הרכבת', en: 'The train conductor' },
+    lines: [
+      { he: 'הרכבת יוצאת בעוד ארבע דקות! 🚂', en: 'The train leaves in four minutes! 🚂' },
+      { he: 'הספרן ביקש לטעון את הארגזים לפי הסדר: קודם כרך א, אחר כך ב, ג ו-ד.', en: 'The librarian asked to load the crates in order: volume 1 first, then 2, 3 and 4.' },
+      { he: 'החץ הצהוב יראה לכם איזה ארגז הבא בתור.', en: 'The yellow arrow will show you which crate is next.' },
+    ],
+  },
+  ship: {
+    name: { he: 'רב החובל', en: 'The captain' },
+    lines: [
+      { he: 'אהוי! הים סוער היום 🌊', en: 'Ahoy! The sea is rough today 🌊' },
+      { he: 'דחפו את הארגזים אל הפתח הירוק לפני שיחליקו למים.', en: 'Push the crates into the green hatch before they slide into the water.' },
+      { he: 'ואחר כך – אתם על ההגה. היזהרו מהקרחונים!', en: 'And then – you\'re at the wheel. Watch out for icebergs!' },
+    ],
+  },
+  770: {
+    name: { he: 'הספרן', en: 'The librarian' },
+    lines: [
+      { he: 'שמח שבאתם! ספרים נעלמים לי מהספרייה 😟', en: 'So glad you came! Books keep disappearing from my library 😟' },
+      { he: 'התקנו מצלמה נסתרת אי שם בין המדפים. מצאו אותה ותראו מה צילמה.', en: 'We set up a hidden camera somewhere among the shelves. Find it and see what it filmed.' },
+      { he: 'הספרייה בפנים – הכניסה בדלת של 770.', en: 'The library is inside – go in through the door of 770.' },
+    ],
+  },
+  celebration: {
+    name: { he: 'חסיד שמח', en: 'A joyful chassid' },
+    lines: [
+      { he: 'שמעתם? השופט פסק – דידן נצח! 🎉', en: 'Did you hear? The judge ruled – Didan Notzach! 🎉' },
+      { he: 'בואו לרקוד איתנו! היכנסו לעיגול הוורוד באמצע.', en: 'Come dance with us! Step into the pink circle in the middle.' },
+      { he: 'לחצו בקצב המוזיקה – שבעה סבבים, כמו שבעת ימי השמחה.', en: 'Tap to the beat of the music – seven rounds, like the seven days of joy.' },
+    ],
+  },
+};

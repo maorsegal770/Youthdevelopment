@@ -16,6 +16,7 @@ import { generateSoloNavMesh } from '@recast-navigation/generators';
 import { ParticleSystem } from '../particles';
 import { Sfx } from '../sfx';
 import { Music } from './music';
+import { DIALOGUE } from './content';
 import {
   buildTerrain, buildBook, buildGlow, buildStar, buildCamera,
   buildHouse, build770, buildBookshelf, buildTrain, buildShipHull, buildTree,
@@ -396,6 +397,7 @@ export class SeforimGame {
     await builders[id].call(this);
     if (this.disposed || this.L !== L) return;
     this.spawnPlayer();
+    this.addQuestGiver();
     this.camYaw = L.camYaw ?? Math.PI;
     this.camDist = L.cam?.dist ?? 9;
     this.camPitch = L.cam?.pitch ?? 0.38;
@@ -527,6 +529,67 @@ export class SeforimGame {
     const npc = { agent, c, role, phase: Math.random() * 6, target: null, retarget: 0 };
     this.L.npcs.push(npc);
     return npc;
+  }
+
+  /** A character standing near the spawn point who explains the chapter in speech bubbles. */
+  addQuestGiver() {
+    const L = this.L;
+    const d = DIALOGUE[L.id];
+    if (!d) return;
+    const look = { lubavitch: 'villager', otwock: 'conductor', ship: 'captain', 770: 'librarian', celebration: 'chassid' }[L.id];
+    const s = L.spawn;
+    // stand ~3 m in front of the hero, facing them
+    const fwd = L.camYaw === 0 ? -1 : 1;
+    let p = { x: s.x + 1.5, y: s.y, z: s.z + 3 * fwd };
+    if (L.query && !L.ship) {
+      const r = L.query.findClosestPoint(p, { halfExtents: { x: 3, y: 4, z: 3 } });
+      if (r.success) p = r.point;
+    }
+    const c = new Character(look);
+    c.group.position.set(p.x, p.y, p.z);
+    c.group.rotation.y = Math.atan2(s.x - p.x, s.z - p.z);
+    this.add(c.group);
+    L.giver = { c, line: -1, nextAt: 0, done: false, talking: false };
+    // a floating "!" marker
+    const bang = new THREE.Mesh(new THREE.OctahedronGeometry(0.22, 0), new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xf59e0b, emissiveIntensity: 1.5 }));
+    bang.position.y = 2.3;
+    c.group.add(bang);
+    L.giver.bang = bang;
+  }
+
+  updateQuestGiver(dt) {
+    const L = this.L;
+    const g = L?.giver;
+    if (!g) return;
+    g.c.update(dt);
+    g.bang.rotation.y += dt * 2;
+    g.bang.position.y = 2.3 + Math.sin(this.time * 3) * 0.1;
+    const P = this.hero.group.position;
+    const near = Math.hypot(P.x - g.c.group.position.x, P.z - g.c.group.position.z) < 4.5;
+    const lines = DIALOGUE[L.id].lines;
+    if (!g.done && near && this.state === 'playing') {
+      const wall = performance.now() / 1000;
+      if (g.line < 0 || wall >= g.nextAt) {
+        g.line += 1;
+        if (g.line >= lines.length) {
+          g.done = true;
+          g.bang.visible = false;
+          this.onEvent({ type: 'say', text: null });
+        } else {
+          g.nextAt = wall + 3.6;
+          g.c.play(g.line === 0 ? 'emote-yes' : 'interact-right', 0.2, { once: true });
+          this.onEvent({ type: 'say', name: DIALOGUE[L.id].name, text: lines[g.line] });
+          this.sfx.tone({ freq: 520 + g.line * 60, to: 600 + g.line * 60, dur: 0.07, type: 'triangle', gain: 0.05 });
+        }
+      }
+    } else if (!near && g.line >= 0 && !g.done && g.talking !== near) {
+      this.onEvent({ type: 'say', text: null });
+    }
+    if (g.c.current && !g.c.current.isRunning()) g.c.play('idle', 0.3);
+    g.talking = near;
+    // project the speech bubble anchor to the screen
+    const head = g.c.group.position.clone().add(new THREE.Vector3(0, 2.6, 0)).project(this.camera);
+    this.bubbleAnchor = head.z < 1 ? { x: (head.x + 1) / 2, y: (1 - head.y) / 2 } : null;
   }
 
   /** Place a CC0 prop; colliders follow its bounding box (trees: trunk only). */
@@ -1696,6 +1759,7 @@ export class SeforimGame {
       this.teleportPlayer(L.spawn);
     }
 
+    this.updateQuestGiver(dt);
     this.updateItems();
     this.updateCrates();
     this.updateZones();

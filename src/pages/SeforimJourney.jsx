@@ -88,6 +88,7 @@ export default function SeforimJourney({ appMode = false }) {
   const [hud, setHud] = useState({ state: 'loading', objectives: [] });
   const [fact, setFact] = useState(null);
   const [toast, setToast] = useState(null);
+  const [say, setSay] = useState(null);
   const toastTimer = useRef(null);
   const [result, setResult] = useState(null);
   const [error, setError] = useState(null);
@@ -111,6 +112,7 @@ export default function SeforimJourney({ appMode = false }) {
       onHud: setHud,
       onEvent: (e) => {
         if (e.type === 'fact' || e.type === 'clues') setFact(e);
+        if (e.type === 'say') setSay(e.text ? e : null);
         if (e.type === 'complete') setResult(e);
         if (e.type === 'toast') {
           setToast({ ...e, id: Date.now() });
@@ -331,6 +333,7 @@ export default function SeforimJourney({ appMode = false }) {
         )}
 
         {inGame && st === 'rhythm' && <RhythmLane gameRef={gameRef} lang={lang} />}
+        {inGame && st === 'playing' && say && <SpeechBubble gameRef={gameRef} say={say} lang={lang} />}
 
         {/* ---------------- overlays */}
         {(() => {
@@ -512,6 +515,32 @@ export default function SeforimJourney({ appMode = false }) {
             </div>
           );
         })()}
+      </div>
+    </div>
+  );
+}
+
+function SpeechBubble({ gameRef, say, lang }) {
+  const [pos, setPos] = useState(null);
+  useEffect(() => {
+    let raf;
+    const tick = () => {
+      setPos(gameRef.current?.bubbleAnchor || null);
+      raf = requestAnimationFrame(tick);
+    };
+    tick();
+    return () => cancelAnimationFrame(raf);
+  }, [gameRef]);
+  // bubble above the speaker when visible, otherwise docked at the bottom of the screen
+  const style = pos && pos.x > 0.05 && pos.x < 0.95 && pos.y > 0.12 && pos.y < 0.9
+    ? { left: `${pos.x * 100}%`, top: `${pos.y * 100}%`, transform: 'translate(-50%, -100%)' }
+    : { left: '50%', bottom: '1.25rem', transform: 'translateX(-50%)' };
+  return (
+    <div className="absolute pointer-events-none z-10 max-w-[min(22rem,80%)]" style={style} dir={lang === 'he' ? 'rtl' : 'ltr'}>
+      <div key={say.text[lang]} className="relative rounded-2xl bg-white text-slate-900 px-4 py-2.5 shadow-xl border-2 border-amber-300 animate-in fade-in zoom-in-95">
+        <div className="text-[11px] font-bold text-amber-700">{say.name[lang]}</div>
+        <div className="text-base font-semibold leading-snug">{say.text[lang]}</div>
+        <div className="absolute left-1/2 -bottom-2 w-4 h-4 bg-white border-b-2 border-r-2 border-amber-300 rotate-45 -translate-x-1/2" />
       </div>
     </div>
   );

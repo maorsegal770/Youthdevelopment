@@ -73,7 +73,8 @@ const BigButton = ({ children, onClick, color = 'from-amber-400 to-orange-500', 
   </button>
 );
 
-export default function SeforimJourney() {
+// appMode: full-screen layout for the Android app build (no page chrome around the game).
+export default function SeforimJourney({ appMode = false }) {
   const wrapRef = useRef(null);
   const mountRef = useRef(null);
   const gameRef = useRef(null);
@@ -227,13 +228,13 @@ export default function SeforimJourney() {
   const st = hud.state;
 
   return (
-    <div className="space-y-3" dir={dir}>
+    <div className={appMode ? 'flex flex-col h-full gap-2 p-2' : 'space-y-3'} dir={dir}>
       <div className="flex items-center justify-between flex-wrap gap-2">
         <div>
           <h1 className="text-2xl md:text-3xl font-bold flex items-center gap-2">
             <BookOpen className="w-7 h-7 text-amber-600" /> {t.title}
           </h1>
-          <p className="text-muted-foreground text-sm">{t.subtitle}</p>
+          {!appMode && <p className="text-muted-foreground text-sm">{t.subtitle}</p>}
         </div>
         <button
           onClick={() => update({ lang: lang === 'he' ? 'en' : 'he' })}
@@ -245,8 +246,8 @@ export default function SeforimJourney() {
 
       <div
         ref={wrapRef}
-        className="relative w-full overflow-hidden rounded-2xl bg-slate-900 shadow-xl select-none"
-        style={{ height: 'max(500px, calc(100vh - 12rem))' }}
+        className={`relative w-full overflow-hidden bg-slate-900 select-none ${appMode ? 'flex-1 min-h-0 rounded-xl' : 'rounded-2xl shadow-xl'}`}
+        style={appMode ? undefined : { height: 'max(500px, calc(100vh - 12rem))' }}
       >
         <div ref={mountRef} className="absolute inset-0" dir="ltr" />
 

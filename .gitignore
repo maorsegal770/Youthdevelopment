@@ -38,3 +38,5 @@ android-apk/build/
 *.keystore
 pwa/dist/
 *.zip
+# licence code batches (private)
+seforim-codes*.csv

@@ -85,7 +85,7 @@ def resources_arsc():
 
 # ---------------------------------------------------------------- manifest
 MANIFEST = f'''<?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="{PKG}" android:versionCode="2" android:versionName="2.0">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="{PKG}" android:versionCode="3" android:versionName="2.1">
   <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="34"/>
   <application android:label="מסע הספרים" android:icon="{ICON_ID}" android:hardwareAccelerated="true" android:allowBackup="true">
     <activity android:name="{PKG}.MainActivity" android:exported="true" android:configChanges="1952">

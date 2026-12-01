@@ -1,6 +1,6 @@
 // Service worker for "מסע הספרים": precache the game so it works offline.
 // Bump VERSION on every release so phones pick up the new files.
-const VERSION = 'seforim-v2';
+const VERSION = 'seforim-v3';
 const PRECACHE = [
   './',
   './index.html',

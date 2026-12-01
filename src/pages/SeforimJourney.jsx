@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { BookOpen, Home, Maximize2, Pause, Play, Volume2, VolumeX, Star, Lock, RotateCcw, RotateCw, Languages } from 'lucide-react';
 import { SeforimGame } from '@/game/seforim/SeforimGame';
-import { UI, CHAPTERS, QUIZ, SHOP_BOOKS, SHOP_TIPS, INTRO_SCENES, INTRO_UI, TOASTS, CLUES, CLUE_UI, RHYTHM_UI, HEROES, POWERS, EXTRA_UI } from '@/game/seforim/content';
+import { UI, CHAPTERS, QUIZ, SHOP_BOOKS, SHOP_TIPS, INTRO_SCENES, INTRO_UI, TOASTS, CLUES, CLUE_UI, RHYTHM_UI, HEROES, POWERS, EXTRA_UI, STORE_UI } from '@/game/seforim/content';
+import { STORE, decodeCode, loadLicense, saveLicense } from '@/game/seforim/license';
 import Joystick from '@/components/game/Joystick';
 
 const STORE_KEY = 'seforim-journey-v1';
@@ -80,8 +81,9 @@ const BigButton = ({ children, onClick, color = 'from-amber-400 to-orange-500', 
   </button>
 );
 
-// appMode: full-screen layout for the Android app build (no page chrome around the game).
-export default function SeforimJourney({ appMode = false }) {
+// appMode: full-screen layout for the app builds (no page chrome around the game).
+// fullAccess: skip the demo lock (the youth programme's own app).
+export default function SeforimJourney({ appMode = false, fullAccess = false }) {
   const wrapRef = useRef(null);
   const mountRef = useRef(null);
   const gameRef = useRef(null);
@@ -96,6 +98,8 @@ export default function SeforimJourney({ appMode = false }) {
   const [error, setError] = useState(null);
   const [touch, setTouch] = useState(false);
   const [introIdx, setIntroIdx] = useState(-1);
+  const [license, setLicense] = useState(() => (fullAccess ? { type: 'full' } : loadLicense()));
+  const licensed = !!license;
   const lang = progress.lang;
   const t = UI[lang];
   const dir = lang === 'he' ? 'rtl' : 'ltr';
@@ -229,6 +233,7 @@ export default function SeforimJourney({ appMode = false }) {
     const ch = CHAPTERS[index];
     setResult(null);
     setFact(null);
+    if (index > 0 && !licensed) { setScreen('store'); return; }
     if (ch.id === 'home') { setScreen('shop'); return; }
     if (ch.id === 'celebration' && !quizDone) { setScreen('quiz'); return; }
     setScreen('game');
@@ -425,11 +430,12 @@ export default function SeforimJourney({ appMode = false }) {
                 <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
                   {CHAPTERS.map((c, i) => {
                     const locked = i + 1 > progress.unlocked;
+                    const paid = i > 0 && !licensed;
                     return (
                       <button
                         key={c.id}
-                        disabled={locked}
-                        onClick={() => openChapter(i)}
+                        disabled={locked && !paid}
+                        onClick={() => (paid ? setScreen('store') : openChapter(i))}
                         className={`relative rounded-2xl p-3 border-2 transition ${locked ? 'bg-muted/60 border-transparent opacity-60' : 'bg-gradient-to-b from-amber-50 to-orange-100 dark:from-slate-800 dark:to-slate-700 border-amber-300 hover:scale-[1.03]'}`}
                       >
                         <div className="text-xs text-muted-foreground">{t.chapter} {i + 1}</div>
@@ -437,16 +443,34 @@ export default function SeforimJourney({ appMode = false }) {
                         <div className="font-bold">{c.title[lang]}</div>
                         {!locked && c.id !== 'home' && <Stars n={progress.stars[c.id] || 0} size="w-4 h-4" />}
                         {locked && <Lock className="w-4 h-4 absolute top-2 left-2 text-muted-foreground" />}
+                        {paid && <div className="absolute -top-2 inset-x-0 mx-auto w-fit rounded-full bg-indigo-600 text-white text-[10px] font-bold px-2 py-0.5">{STORE_UI[lang].fullBadge}</div>}
                       </button>
                     );
                   })}
                 </div>
-                <div className="flex justify-center gap-4">
+                {license && license.type !== 'full' && (
+                  <p className="text-xs text-emerald-700 dark:text-emerald-400 font-semibold">
+                    ✅ {license.type === 'institution' ? STORE_UI[lang].licensedOrg.replace('{org}', license.org).replace('{d}', license.expires) : STORE_UI[lang].licensedFamily}
+                  </p>
+                )}
+                {!licensed && (
+                  <BigButton onClick={() => setScreen('store')} color="from-indigo-500 to-violet-600">{STORE_UI[lang].fullBadge}</BigButton>
+                )}
+                <div className="flex justify-center gap-4 flex-wrap">
                   <button className="text-sm font-semibold text-amber-700 dark:text-amber-400 underline" onClick={playIntro}>🎬 {INTRO_UI[lang].watchIntro}</button>
                   <button className="text-sm font-semibold text-indigo-700 dark:text-indigo-300 underline" onClick={() => setScreen('album')}>🃏 {EXTRA_UI[lang].album} ({(progress.cards || []).length})</button>
                   <button className="text-xs text-muted-foreground underline" onClick={() => { update({ unlocked: 1, stars: {}, quizDone: false, cards: [] }); if (gameRef.current) gameRef.current.powers = {}; }}>{t.restart}</button>
                 </div>
               </Card>
+            );
+          } else if (screen === 'store') {
+            content = (
+              <StoreScreen
+                lang={lang}
+                demoDone={!!progress.stars.lubavitch}
+                onBack={() => setScreen('map')}
+                onActivated={(lic) => { setLicense(lic); setScreen('map'); }}
+              />
             );
           } else if (screen === 'album') {
             content = <Album lang={lang} cards={progress.cards || []} stars={progress.stars} onBack={() => setScreen('map')} />;
@@ -677,6 +701,81 @@ function IntroOverlay({ lang, t, idx, narration, onToggleNarration, onSkip }) {
         </div>
       )}
     </div>
+  );
+}
+
+function StoreScreen({ lang, demoDone, onBack, onActivated }) {
+  const ui = STORE_UI[lang];
+  const [code, setCode] = useState('');
+  const [org, setOrg] = useState('');
+  const [msg, setMsg] = useState(null);
+  const decoded = code.replace(/[^0-9a-z]/gi, '').length >= 13 ? decodeCode(code) : null;
+  const needsOrg = decoded?.ok && decoded.type === 'institution';
+  const activate = () => {
+    const d = decodeCode(code);
+    if (!d.ok) {
+      const key = { format: 'errFormat', invalid: 'errInvalid', expired: 'errExpired' }[d.reason];
+      setMsg({ bad: true, text: ui[key].replace('{d}', d.expires || '') });
+      return;
+    }
+    if (d.type === 'institution' && !org.trim()) {
+      setMsg({ bad: true, text: ui.errOrg });
+      return;
+    }
+    const clean = code.trim().toUpperCase();
+    saveLicense(clean, org.trim());
+    setMsg({ bad: false, text: ui.ok });
+    setTimeout(() => onActivated({ ...d, code: clean, org: org.trim() }), 1200);
+  };
+  const Offer = ({ title, note, price, per, url }) => (
+    <div className="rounded-2xl border-2 border-indigo-200 dark:border-indigo-800 p-3 flex flex-col gap-1.5">
+      <div className="font-extrabold text-lg">{title}</div>
+      <div className="text-3xl font-black text-indigo-600 dark:text-indigo-300"><bdi>₪{price}</bdi> {per && <span className="text-sm font-semibold">{per}</span>}</div>
+      <div className="text-xs text-muted-foreground">{note}</div>
+      {url ? (
+        <a href={url} target="_blank" rel="noopener noreferrer" className="mt-1 rounded-xl bg-indigo-600 text-white font-bold py-2 hover:bg-indigo-700">{ui.buy}</a>
+      ) : null}
+    </div>
+  );
+  return (
+    <Card wide>
+      <div className="text-4xl">💎</div>
+      <h2 className="text-2xl font-extrabold">{demoDone ? ui.demoDone : ui.full}</h2>
+      <p className="text-sm">{ui.pitch}</p>
+      <div className="grid sm:grid-cols-2 gap-3">
+        <Offer title={ui.family} note={ui.familyNote} price={STORE.priceFamily} url={STORE.buyUrlFamily} />
+        <Offer title={ui.institution} note={ui.institutionNote} price={STORE.priceInstitution} per={ui.perYear} url={STORE.buyUrlInstitution} />
+      </div>
+      {(!STORE.buyUrlFamily || !STORE.buyUrlInstitution) && (
+        <p className="text-sm font-semibold">{STORE.contact ? <>{ui.contact} <span className="select-all" dir="ltr">{STORE.contact}</span></> : ui.noContact}</p>
+      )}
+      <div className="rounded-2xl bg-muted p-3 space-y-2">
+        <div className="font-bold">{ui.haveCode}</div>
+        <input
+          id="license-code"
+          value={code}
+          onChange={(e) => { setCode(e.target.value); setMsg(null); }}
+          placeholder={ui.codePlaceholder}
+          dir="ltr"
+          autoCapitalize="characters"
+          autoComplete="off"
+          spellCheck={false}
+          className="w-full rounded-xl border px-3 py-2 text-center font-mono text-lg tracking-widest uppercase bg-background"
+        />
+        {needsOrg && (
+          <input
+            id="license-org"
+            value={org}
+            onChange={(e) => { setOrg(e.target.value); setMsg(null); }}
+            placeholder={ui.orgPlaceholder}
+            className="w-full rounded-xl border px-3 py-2 text-center bg-background"
+          />
+        )}
+        <button onClick={activate} className="w-full rounded-xl bg-emerald-600 text-white font-bold py-2.5 hover:bg-emerald-700">{ui.activate}</button>
+        {msg && <p className={`text-sm font-semibold ${msg.bad ? 'text-rose-600' : 'text-emerald-600'}`}>{msg.text}</p>}
+      </div>
+      <button onClick={onBack} className="text-sm text-muted-foreground underline">{ui.back}</button>
+    </Card>
   );
 }
 

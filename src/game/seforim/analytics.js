@@ -1,12 +1,14 @@
 // Anonymous play statistics for the dashboard: how many people play, where they play and
 // how far they get. Nothing personal is sent: a random id made on this device, the platform,
-// the language, the version and the chapter. Off until a Supabase project is configured
-// (VITE_SEFORIM_STATS_URL + VITE_SEFORIM_STATS_KEY at build time); the game never waits for
-// it and never breaks if the network or the service is down.
-const URL = import.meta.env.VITE_SEFORIM_STATS_URL || '';
-const KEY = import.meta.env.VITE_SEFORIM_STATS_KEY || '';
-const VERSION = import.meta.env.VITE_SEFORIM_VERSION || 'dev';
-const ON = !!(URL && KEY) && import.meta.env.VITE_TEST_BUILD !== '1';
+// the language, the version and the chapter. Off in the test build and in local development;
+// the game never waits for it and never breaks if the network or the service is down.
+// Supabase project "journey-of-the-books". The anon key is public by design: it can only add
+// rows (row level security) and read the aggregated numbers, never the raw rows.
+const URL = import.meta.env.VITE_SEFORIM_STATS_URL || 'https://lvoifydlotwmtdhzgajz.supabase.co';
+const KEY = import.meta.env.VITE_SEFORIM_STATS_KEY
+  || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imx2b2lmeWRsb3R3bXRkaHpnYWp6Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYyMTY0NzYsImV4cCI6MjExMTc5MjQ3Nn0.eh8otOfi5-9gPMkpFOIc22t6kKtJ07oDMv-NI4Zm_1Q';
+const VERSION = import.meta.env.VITE_SEFORIM_VERSION || '3.7';
+const ON = !!(URL && KEY) && import.meta.env.VITE_TEST_BUILD !== '1' && !import.meta.env.DEV;
 
 function deviceId() {
   try {

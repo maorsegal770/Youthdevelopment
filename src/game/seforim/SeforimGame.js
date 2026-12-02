@@ -440,6 +440,10 @@ export class SeforimGame {
   // ================================================================ chapters
   async loadChapter(id, { lang = 'he' } = {}) {
     this.setState('loading');
+    if (this.pausedRhythm) {
+      this.pausedRhythm = false;
+      this.sfx.ctx?.resume?.();
+    }
     this.disposeLevel();
     const L = {
       id, lang, bodies: [], objects: [], navPos: [], navIdx: [], items: [], crates: [], npcs: [],
@@ -1725,6 +1729,10 @@ export class SeforimGame {
   }
 
   start() {
+    if (this.state === 'paused' && this.pausedRhythm) {
+      this.resumeRhythm();
+      return;
+    }
     this.sfx.unlock();
     if (this.state === 'reading' && this.L?.phase === 'rhythm' && this.L.rhythm?.roundDone && this.L.rhythm.round < 7) {
       this.startRhythmRound();
@@ -1735,11 +1743,40 @@ export class SeforimGame {
     if (this.state === 'intro' || this.state === 'paused' || this.state === 'reading') this.setState('playing');
   }
 
-  pause() { if (this.state === 'playing') this.setState('paused'); }
+  pause() {
+    if (this.state === 'playing') this.setState('paused');
+    else if (this.state === 'rhythm') this.pauseRhythm();
+  }
 
   togglePause() {
-    if (this.state === 'playing') this.setState('paused');
-    else if (this.state === 'paused') this.setState('playing');
+    if (this.state === 'playing' || this.state === 'rhythm') this.pause();
+    else if (this.state === 'paused') {
+      if (this.pausedRhythm) this.resumeRhythm();
+      else this.setState('playing');
+    }
+  }
+
+  /**
+   * The dance runs on the music's clock (the audio context), so pausing it suspends the audio:
+   * the music and the books in the lane stop exactly where they are and carry on from there.
+   */
+  pauseRhythm() {
+    this.pausedRhythm = true;
+    this.sfx.ctx?.suspend?.();
+    this.setState('paused');
+  }
+
+  /** Leaving from the pause screen: give the audio back (a paused dance had suspended it). */
+  releasePause() {
+    if (!this.pausedRhythm) return;
+    this.pausedRhythm = false;
+    this.sfx.ctx?.resume?.();
+  }
+
+  resumeRhythm() {
+    this.pausedRhythm = false;
+    this.sfx.ctx?.resume?.();
+    this.setState('rhythm');
   }
 
   toggleMute() {

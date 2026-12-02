@@ -720,7 +720,7 @@ export default function SeforimJourney({ appMode = false, fullAccess = false }) 
               <Card>
                 <h2 className="text-2xl font-bold">{t.paused}</h2>
                 <BigButton onClick={() => gameRef.current?.start()}>{t.resume}</BigButton>
-                <button onClick={() => setScreen('map')} className="text-sm text-muted-foreground flex items-center gap-1 mx-auto"><Home className="w-4 h-4" /> {t.backToMap}</button>
+                <button onClick={() => { gameRef.current?.releasePause(); setScreen('map'); }} className="text-sm text-muted-foreground flex items-center gap-1 mx-auto"><Home className="w-4 h-4" /> {t.backToMap}</button>
               </Card>
             );
           } else if (inGame && st === 'complete' && result) {

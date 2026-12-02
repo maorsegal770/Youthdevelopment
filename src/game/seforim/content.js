@@ -418,8 +418,14 @@ export const READING_CORNER = {
   he: {
     title: 'פינת הקריאה – ספרי אדמו"ר הזקן',
     intro: 'אדמו"ר הזקן, רבי שניאור זלמן מליאדי, הוא מייסד חסידות חב"ד. הוא כתב את ספר התניא ואת השולחן ערוך של הרב, ואמר מאמרי חסידות רבים. הספרים האלה הם חלק מהספרייה ששמרנו עליה.',
-    learn: '📖 ללמוד מהספר',
-    note: 'הספר נפתח בדפדפן, באתר HebrewBooks.',
+    learn: '🌐 הספר המלא (HebrewBooks)',
+    read: '📖 לקרוא בספר כאן',
+    readerHint: 'הקישו על העמוד להגדלה · החליקו או השתמשו בחצים לדפדוף',
+    readerEnd: 'המשך הספר – בספר המלא באתר HebrewBooks',
+    close: 'סגירה',
+    prev: 'הקודם',
+    next: 'הבא',
+    note: 'בתוך המשחק: השער, פתח דבר ו-16 העמודים הראשונים. הספר המלא נפתח בדפדפן.',
     back: 'חזרה לספרייה',
     books: [
       { title: 'מאמרי אדמו"ר הזקן – הקצרים', desc: 'מאמרי חסידות קצרים שאמר אדמו"ר הזקן. הוצאת קה"ת, ברוקלין.', url: 'https://hebrewbooks.org/33086' },
@@ -430,8 +436,14 @@ export const READING_CORNER = {
   en: {
     title: 'Reading corner – the Alter Rebbe\'s books',
     intro: 'The Alter Rebbe, Rabbi Schneur Zalman of Liadi, founded Chabad Chassidus. He wrote the Tanya and the Shulchan Aruch HaRav, and taught many Chassidic discourses. These books are part of the library we kept safe.',
-    learn: '📖 Learn from the book',
-    note: 'The book opens in the browser, on HebrewBooks.',
+    learn: '🌐 The full sefer (HebrewBooks)',
+    read: '📖 Read the sefer here',
+    readerHint: 'Tap the page to zoom · swipe or use the arrows to turn pages',
+    readerEnd: 'The rest of the sefer – in the full book on HebrewBooks',
+    close: 'Close',
+    prev: 'Previous',
+    next: 'Next',
+    note: 'In the game: the title page, the foreword and the first 16 pages. The full sefer opens in the browser.',
     back: 'Back to the library',
     books: [
       { title: 'Maamarei Admur HaZaken – HaKetzarim', desc: 'Short Chassidic discourses of the Alter Rebbe. Kehot, Brooklyn.', url: 'https://hebrewbooks.org/33086' },

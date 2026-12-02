@@ -6,6 +6,7 @@ import { STORE, decodeCode, loadLicense, saveLicense } from '@/game/seforim/lice
 import Joystick from '@/components/game/Joystick';
 import { STYLE_UI } from '@/game/seforim/styles';
 import alterRebbeCover from '@/game/seforim/images/alter-rebbe-maamarim-cover.jpg?url';
+import { SEFER_PAGES, SEFER_FULL_URL } from '@/game/seforim/sefer-pages';
 import '@fontsource/frank-ruhl-libre/hebrew-900.css';
 import '@fontsource/frank-ruhl-libre/latin-900.css';
 import '@fontsource/suez-one/hebrew.css';
@@ -115,6 +116,7 @@ export default function SeforimJourney({ appMode = false, fullAccess = false }) 
   const [fact, setFact] = useState(null);
   const [toast, setToast] = useState(null);
   const [corner, setCorner] = useState(false); // the Alter Rebbe's reading corner card
+  const [reader, setReader] = useState(false); // in-game sefer reader
   const [say, setSay] = useState(null);
   const [banner, setBanner] = useState(null);
   const bannerTimer = useRef(null);
@@ -301,6 +303,7 @@ export default function SeforimJourney({ appMode = false, fullAccess = false }) 
     setResult(null);
     setFact(null);
     setCorner(false);
+    setReader(false);
     if (index > 0 && !licensed) { setScreen('store'); return; }
     if (ch.id === 'home') { setScreen('shop'); return; }
     if (ch.id === 'celebration' && !quizDone) { setScreen('quiz'); return; }
@@ -504,6 +507,8 @@ export default function SeforimJourney({ appMode = false, fullAccess = false }) 
         {inGame && st === 'rhythm' && <RhythmLane gameRef={gameRef} lang={lang} />}
         {inGame && st === 'playing' && say && <SpeechBubble gameRef={gameRef} say={say} lang={lang} touch={touch} />}
 
+        {reader && <SeferReader lang={lang} onClose={() => setReader(false)} />}
+
         {/* ---------------- overlays */}
         {(() => {
           let content = null;
@@ -703,12 +708,13 @@ export default function SeforimJourney({ appMode = false, fullAccess = false }) 
                         <div className="text-xs text-muted-foreground">{b.desc}</div>
                       </div>
                     </div>
-                    <a href={b.url} target="_blank" rel="noopener noreferrer" className="block rounded-xl bg-gradient-to-b from-amber-400 to-orange-500 text-amber-950 font-extrabold py-2.5 shadow">{rc.learn}</a>
+                    <button onClick={() => setReader(true)} className="block w-full rounded-xl bg-gradient-to-b from-amber-400 to-orange-500 text-amber-950 font-extrabold py-2.5 shadow">{rc.read}</button>
+                    <a href={b.url} target="_blank" rel="noopener noreferrer" className="block rounded-xl border-2 border-amber-400 text-amber-900 dark:text-amber-200 font-bold py-2">{rc.learn}</a>
                     <div className="text-[11px] text-muted-foreground">{rc.note}</div>
                   </div>
                 ))}
                 <div className="text-xs"><span className="font-bold">{rc.shelfLabel}</span> {rc.shelf.join(' · ')}</div>
-                <BigButton onClick={() => { setCorner(false); gameRef.current?.start(); }} color="from-emerald-400 to-teal-500">{rc.back}</BigButton>
+                <BigButton onClick={() => { setCorner(false); setReader(false); gameRef.current?.start(); }} color="from-emerald-400 to-teal-500">{rc.back}</BigButton>
               </Card>
             );
           } else if (inGame && st === 'reading' && fact?.type === 'clues') {
@@ -807,6 +813,77 @@ export default function SeforimJourney({ appMode = false, fullAccess = false }) 
             </div>
           );
         })()}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * In-game reader for the Alter Rebbe's sefer: one page at a time, full screen. Tap to zoom
+ * (then scroll), swipe or arrows to turn pages (a Hebrew book: the next page is to the left),
+ * Esc to close. The page you reached is remembered.
+ */
+function SeferReader({ lang, onClose }) {
+  const rc = READING_CORNER[lang];
+  const n = SEFER_PAGES.length;
+  const [i, setI] = useState(() => {
+    try { return Math.min(n - 1, Math.max(0, +localStorage.getItem('seforim-reader-page') || 0)); } catch { return 0; }
+  });
+  const [zoom, setZoom] = useState(false);
+  const start = useRef(null);
+  const go = (d) => { setZoom(false); setI((k) => Math.min(n - 1, Math.max(0, k + d))); };
+  useEffect(() => {
+    try { localStorage.setItem('seforim-reader-page', String(i)); } catch { /* private mode */ }
+    if (SEFER_PAGES[i + 1]) { const im = new Image(); im.src = SEFER_PAGES[i + 1].src; }
+  }, [i]);
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.key === 'Escape') onClose();
+      else if (e.key === 'ArrowLeft') go(1);
+      else if (e.key === 'ArrowRight') go(-1);
+      else return;
+      e.stopPropagation();
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [onClose]);
+  const page = SEFER_PAGES[i];
+  return (
+    <div className="absolute inset-0 z-50 bg-[#2a1c12]/95 flex flex-col" dir="rtl">
+      <div className="flex items-center gap-2 px-3 py-2 text-[#fff3dc]">
+        <div className="flex-1 min-w-0">
+          <div className="text-sm font-bold truncate">{rc.books[0].title}</div>
+          <div className="text-xs opacity-80">{page.label[lang]} · <bdi dir="ltr">{i + 1} / {n}</bdi></div>
+        </div>
+        <a href={SEFER_FULL_URL} target="_blank" rel="noopener noreferrer" className="text-xs underline whitespace-nowrap">{rc.learn}</a>
+        <button onClick={onClose} className="rounded-xl bg-white/15 px-3 py-1.5 text-sm font-bold">✕ {rc.close}</button>
+      </div>
+      <div
+        className={`flex-1 min-h-0 ${zoom ? 'overflow-auto' : 'overflow-hidden flex items-center justify-center'} touch-pan-y`}
+        onPointerDown={(e) => { start.current = { x: e.clientX, y: e.clientY, t: e.timeStamp }; }}
+        onPointerUp={(e) => {
+          const s0 = start.current; start.current = null;
+          if (!s0) return;
+          const dx = e.clientX - s0.x, dy = e.clientY - s0.y;
+          if (!zoom && Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) go(dx > 0 ? 1 : -1); // swipe right = next (Hebrew)
+          else if (Math.abs(dx) < 8 && Math.abs(dy) < 8) setZoom((z) => !z);
+        }}
+      >
+        <img
+          key={page.src}
+          src={page.src}
+          alt={page.label[lang]}
+          draggable={false}
+          className={zoom ? 'max-w-none w-[220%] md:w-[160%] mx-auto select-none' : 'max-h-full max-w-full object-contain shadow-2xl select-none bg-white'}
+        />
+      </div>
+      {i === n - 1 && (
+        <a href={SEFER_FULL_URL} target="_blank" rel="noopener noreferrer" className="mx-auto mb-1 rounded-full bg-amber-400 text-amber-950 font-bold text-sm px-4 py-1.5">{rc.readerEnd} ↗</a>
+      )}
+      <div className="flex items-center justify-between gap-3 px-3 py-2 text-[#fff3dc]" dir="ltr">
+        <button onClick={() => go(1)} disabled={i === n - 1} className="rounded-full bg-amber-400 text-amber-950 font-extrabold w-12 h-12 text-xl disabled:opacity-30" aria-label={rc.next}>←</button>
+        <div className="text-[11px] opacity-75 text-center" dir="rtl">{rc.readerHint}</div>
+        <button onClick={() => go(-1)} disabled={i === 0} className="rounded-full bg-amber-400 text-amber-950 font-extrabold w-12 h-12 text-xl disabled:opacity-30" aria-label={rc.prev}>→</button>
       </div>
     </div>
   );

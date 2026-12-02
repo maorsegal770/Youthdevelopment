@@ -6,7 +6,9 @@ from PIL import Image, ImageDraw, ImageFilter
 
 ROOT = sys.argv[1]
 OUT = os.path.join(ROOT, 'unsigned.apk')
-PKG = 'org.youthdevelopment.seforim'
+CLASS_PKG = 'org.youthdevelopment.seforim'  # package of MainActivity (Java)
+PKG = os.environ.get('APK_PACKAGE', CLASS_PKG)  # application id (a different one lets two builds coexist)
+LABEL = os.environ.get('APK_LABEL', 'מסע הספרים')
 ICON_ID = 0x7F010000
 
 # ---------------------------------------------------------------- icon (192 px)
@@ -87,8 +89,8 @@ def resources_arsc():
 MANIFEST = f'''<?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="{PKG}" android:versionCode="8" android:versionName="2.6">
   <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="34"/>
-  <application android:label="מסע הספרים" android:icon="{ICON_ID}" android:hardwareAccelerated="true" android:allowBackup="true">
-    <activity android:name="{PKG}.MainActivity" android:exported="true" android:configChanges="1952">
+  <application android:label="{LABEL}" android:icon="{ICON_ID}" android:hardwareAccelerated="true" android:allowBackup="true">
+    <activity android:name="{CLASS_PKG}.MainActivity" android:exported="true" android:configChanges="1952">
       <intent-filter>
         <action android:name="android.intent.action.MAIN"/>
         <category android:name="android.intent.category.LAUNCHER"/>

@@ -43,3 +43,10 @@ keystore. Never commit the keystore or its password.
 
 Recorded intro narration goes in `android-apk/web/public/intro/` as
 `intro_he_01.mp3` … `intro_he_08.mp3` and `intro_en_01.mp3` … `intro_en_08.mp3`.
+
+## Test build (all chapters open)
+
+Set `VITE_TEST_BUILD=1` for the vite build (web app `pwa/vite.config.mjs` or `android-apk/vite.config.mjs`):
+no licence needed, every chapter and hero unlocked, a "test build" badge on screen, and progress saved
+under a separate key. For the APK also set `APK_PACKAGE=org.youthdevelopment.seforim.test` and
+`APK_LABEL="מסע הספרים (בדיקות)"` when running `build_apk.py`, so it installs next to the real app.

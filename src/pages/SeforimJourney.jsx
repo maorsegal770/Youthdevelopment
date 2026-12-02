@@ -12,7 +12,9 @@ import '@fontsource/suez-one/latin.css';
 import '@fontsource/amatic-sc/hebrew-700.css';
 import '@fontsource/amatic-sc/latin-700.css';
 
-const STORE_KEY = 'seforim-journey-v1';
+// Test build (VITE_TEST_BUILD=1): every chapter open, no licence needed, separate saved progress.
+const TEST_BUILD = import.meta.env.VITE_TEST_BUILD === '1';
+const STORE_KEY = TEST_BUILD ? 'seforim-journey-test' : 'seforim-journey-v1';
 const OBJECTIVE_LABELS = {
   books: { he: 'ספרים', en: 'Books' },
   crates: { he: 'ארגזים ברכבת', en: 'Crates on the train' },
@@ -119,7 +121,7 @@ export default function SeforimJourney({ appMode = false, fullAccess = false }) 
   const [error, setError] = useState(null);
   const [touch, setTouch] = useState(false);
   const [introIdx, setIntroIdx] = useState(-1);
-  const [license, setLicense] = useState(() => (fullAccess ? { type: 'full' } : loadLicense()));
+  const [license, setLicense] = useState(() => (fullAccess || TEST_BUILD ? { type: 'full' } : loadLicense()));
   const licensed = !!license;
   const lang = progress.lang;
   const voiceOn = progress.voiceOn ?? true;
@@ -388,6 +390,12 @@ export default function SeforimJourney({ appMode = false, fullAccess = false }) 
       >
         <div ref={mountRef} className="absolute inset-0" dir="ltr" />
 
+        {TEST_BUILD && (
+          <div className="absolute bottom-2 left-2 z-30 pointer-events-none rounded-full bg-fuchsia-600/90 text-white text-[11px] font-bold px-2.5 py-1 shadow" dir="rtl">
+            🧪 {lang === 'he' ? 'גרסת בדיקות · כל הפרקים פתוחים' : 'Test build · all chapters open'}
+          </div>
+        )}
+
         {/* ---------------- HUD */}
         {inGame && (st === 'playing' || st === 'paused' || st === 'reading' || st === 'rhythm') && (
           <div className="absolute top-0 inset-x-0 p-3 flex items-start justify-between gap-2 pointer-events-none">
@@ -552,7 +560,7 @@ export default function SeforimJourney({ appMode = false, fullAccess = false }) 
                 <div className="flex items-center justify-center gap-1 text-amber-600 font-bold"><Star className="w-5 h-5 fill-amber-400 text-amber-400" /> {totalStars}</div>
                 <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
                   {CHAPTERS.map((c, i) => {
-                    const locked = i + 1 > progress.unlocked;
+                    const locked = i + 1 > progress.unlocked && !TEST_BUILD;
                     const paid = i > 0 && !licensed;
                     return (
                       <button
@@ -575,7 +583,7 @@ export default function SeforimJourney({ appMode = false, fullAccess = false }) 
                   <p className="text-sm font-semibold mb-1">{t.chooseHero}</p>
                   <div className="flex flex-wrap justify-center gap-2">
                     {HEROES.map((h) => {
-                      const locked = totalStars < h.stars;
+                      const locked = totalStars < h.stars && !TEST_BUILD;
                       return (
                         <button
                           key={h.id}

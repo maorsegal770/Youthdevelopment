@@ -5,6 +5,7 @@ import { UI, CHAPTERS, QUIZ, SHOP_BOOKS, SHOP_TIPS, INTRO_SCENES, INTRO_UI, TOAS
 import { STORE, decodeCode, loadLicense, saveLicense } from '@/game/seforim/license';
 import Joystick from '@/components/game/Joystick';
 import { STYLE_UI } from '@/game/seforim/styles';
+import alterRebbeCover from '@/game/seforim/images/alter-rebbe-maamarim-cover.jpg?url';
 import '@fontsource/frank-ruhl-libre/hebrew-900.css';
 import '@fontsource/frank-ruhl-libre/latin-900.css';
 import '@fontsource/suez-one/hebrew.css';
@@ -695,8 +696,13 @@ export default function SeforimJourney({ appMode = false, fullAccess = false }) 
                 <p className="text-sm leading-relaxed">{rc.intro}</p>
                 {rc.books.map((b) => (
                   <div key={b.url} className="rounded-2xl bg-amber-50 dark:bg-amber-950 border border-amber-300 p-3 space-y-2">
-                    <div className="font-extrabold">{b.title}</div>
-                    <div className="text-xs text-muted-foreground">{b.desc}</div>
+                    <div className="flex gap-3 items-center text-start">
+                      <img src={alterRebbeCover} alt={b.title} className="w-20 rounded shadow-md border border-amber-300 shrink-0" />
+                      <div>
+                        <div className="font-extrabold">{b.title}</div>
+                        <div className="text-xs text-muted-foreground">{b.desc}</div>
+                      </div>
+                    </div>
                     <a href={b.url} target="_blank" rel="noopener noreferrer" className="block rounded-xl bg-gradient-to-b from-amber-400 to-orange-500 text-amber-950 font-extrabold py-2.5 shadow">{rc.learn}</a>
                     <div className="text-[11px] text-muted-foreground">{rc.note}</div>
                   </div>

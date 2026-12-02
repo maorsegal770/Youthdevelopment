@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import FastNoiseLite from 'fastnoise-lite';
+import coverUrl from './images/alter-rebbe-maamarim-cover.jpg?url';
 
 const TITLES = [
   'תניא', 'לקוטי תורה', 'תורה אור', 'לקוטי שיחות', 'אגרות קודש', 'ספר המאמרים', 'אור התורה', 'צמח צדק',
@@ -449,23 +450,34 @@ export function buildReadingCorner(kit, signText) {
   const glass = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 1.4), new THREE.MeshPhysicalMaterial({ color: 0xffffff, transparent: true, opacity: 0.12, roughness: 0.05, metalness: 0, envMapIntensity: 1.5 }));
   glass.position.set(0, 0.8, -0.115);
   g.add(glass);
+  // the sefer itself, standing on the case with its original title page facing the reader
+  const coverTex = new THREE.TextureLoader().load(coverUrl);
+  coverTex.colorSpace = THREE.SRGBColorSpace;
+  coverTex.anisotropy = 8;
+  const leather = kit.cover(0);
+  const front = new THREE.MeshStandardMaterial({ map: coverTex, color: 0xb8ae98, roughness: 0.9 }); // old paper, not glowing white
+  const standing = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.4, 0.05), [leather, leather, leather, leather, front, leather]);
+  standing.position.set(0, 1.725 + 0.003, -0.32);
+  standing.rotation.x = -0.12;
+  standing.castShadow = true;
+  g.add(standing);
   // sign above the case
   const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.26), new THREE.MeshStandardMaterial({ map: signTexture(signText), roughness: 0.6 }));
   sign.position.set(0, 2.02, -0.44);
   g.add(sign);
   // warm lamp over the lectern and a soft golden glow, so children notice the corner
   const lamp = new THREE.PointLight(0xffd08a, 2.4, 4.5, 1.6);
-  lamp.position.set(0, 1.9, 0.6);
+  lamp.position.set(0.35, 1.75, 0.55);
   g.add(lamp);
   // a small brass reading lamp on a bracket above the lectern; its bulb pulses softly
   const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.5, 8), kit.brass);
   arm.rotation.x = Math.PI / 2;
-  arm.position.set(0, 1.86, -0.2);
+  arm.position.set(0.42, 1.86, -0.2);
   const shade = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.12, 0.1, 20, 1, true), kit.shade);
-  shade.position.set(0, 1.82, 0.06);
+  shade.position.set(0.42, 1.82, 0.06);
   g.add(arm, shade);
   const glow = new THREE.Mesh(new THREE.SphereGeometry(0.035, 12, 8), new THREE.MeshBasicMaterial({ color: 0xfff1c8, transparent: true, opacity: 0.9 }));
-  glow.position.set(0, 1.79, 0.06);
+  glow.position.set(0.42, 1.79, 0.06);
   g.add(glow);
   g.traverse((o) => { if (o.isMesh && o !== glass && o !== glow) { o.castShadow = true; o.receiveShadow = true; } });
   return { group: g, glow, readerSpot: new THREE.Vector3(0, 0, 1.25) };

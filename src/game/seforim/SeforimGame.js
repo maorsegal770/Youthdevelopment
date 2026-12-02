@@ -131,6 +131,7 @@ export class SeforimGame {
     this.L = null;
     this.characterKind = 'boy';
     this.powers = {};
+    this.realPeople = false; // true: every character is a realistic person (test build)
     this.realLibrary = false; // true: realistic library + learners in chapter 4 (test build sample)
     this.bonusTowers = false; // true: books on the crate towers are an optional bonus (test build first)
     this.hudTimer = 0;
@@ -449,12 +450,13 @@ export class SeforimGame {
     this.water.visible = false;
     this.particles.clear();
     if (id !== 'lubavitch') await this.restModels;
+    if (this.realPeople) await loadPeople().catch(() => {});
     if (this.disposed || this.L !== L) return;
     const builders = { intro: this.buildIntro, lubavitch: this.buildLubavitch, otwock: this.buildOtwock, ship: this.buildShip, '770': this.build770, celebration: this.buildCelebration };
     await builders[id].call(this);
     if (this.disposed || this.L !== L) return;
     // realistic hero in the realistic library chapter (test build sample)
-    const realHero = id === '770' && this.realLibrary && peopleReady();
+    const realHero = (this.realPeople || (id === '770' && this.realLibrary)) && peopleReady();
     if (realHero !== !!this.realHero) {
       this.realHero = realHero;
       if (this.hero) this.setCharacter(this.characterKind);
@@ -630,12 +632,21 @@ export class SeforimGame {
 
   addNpc(p, { speed = 1.6, look = 'villager', role = 'wander' } = {}) {
     const agent = this.L.crowd.addAgent(p, { radius: 0.45, height: 1.7, maxAcceleration: 8, maxSpeed: speed, collisionQueryRange: 2.5, separationWeight: 2 });
-    const c = new Character(look, { height: role === 'dancer' ? 1.75 : 1.65 });
+    const c = this.makeCharacter(look, {
+      height: role === 'dancer' ? 1.75 : 1.65, crowd: true, dancer: role === 'dancer',
+      speedRef: role === 'dancer' ? { walk: 2.4, sprint: 3.2 } : { walk: 2.4, sprint: 5 },
+    });
     c.group.position.set(p.x, p.y, p.z);
     this.add(c.group);
     const npc = { agent, c, role, phase: Math.random() * 6, target: null, retarget: 0 };
     this.L.npcs.push(npc);
     return npc;
+  }
+
+  /** Every character goes through here: a realistic person when realPeople is on, else cartoon. */
+  makeCharacter(look, { height, crowd = false, dancer = false, speedRef = null } = {}) {
+    if (this.realPeople && peopleReady()) return new RealCharacter(look, { crowd, dancer, speedRef });
+    return new Character(look, height ? { height } : undefined);
   }
 
   /** A character standing near the spawn point who explains the chapter in speech bubbles. */
@@ -652,7 +663,7 @@ export class SeforimGame {
       const r = L.query.findClosestPoint(p, { halfExtents: { x: 3, y: 4, z: 3 } });
       if (r.success) p = r.point;
     }
-    const c = new Character(look);
+    const c = this.makeCharacter(look);
     c.group.position.set(p.x, p.y, p.z);
     c.group.rotation.y = Math.atan2(s.x - p.x, s.z - p.z);
     this.add(c.group);

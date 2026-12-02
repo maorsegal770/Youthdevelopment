@@ -36,7 +36,9 @@ if (only[0] === 'chars') {
   for (const [chapter, d] of Object.entries(DIALOGUE)) {
     for (const lang of ['he', 'en']) {
       for (let i = 0; i < d.lines.length; i++) {
-        await tts(CHARACTER_VOICES[chapter], toSpoken(d.lines[i][lang], lang), lang, `say_${chapter}_${i + 1}_${lang}.mp3`, 0.45);
+        const name = `say_${chapter}_${i + 1}_${lang}.mp3`;
+        if (only.length > 1 && !only.includes(name)) continue; // node tools/make-narration.mjs chars <file> …
+        await tts(CHARACTER_VOICES[chapter], toSpoken(d.lines[i][lang], lang), lang, name, 0.45);
       }
     }
   }

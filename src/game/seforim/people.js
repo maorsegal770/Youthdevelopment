@@ -6,17 +6,38 @@ import * as THREE from 'three';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { loadModel } from './characters';
 
-export const REAL_MODELS = ['real_man', 'real_elder', 'real_boy', 'real_girl'];
+// note: models load through characters.js (meshopt-compressed GLBs)
+const BODIES = ['real_man', 'real_elder', 'real_boy', 'real_girl', 'real_woman'];
+// full models for the hero, quest-givers and learners; simplified "_lo" copies for crowds
+export const REAL_MODELS = [...BODIES, ...BODIES.map((n) => `${n}_lo`)];
 
-// The game's heroes as realistic children (and the chassid as a grown man). Variations keep
-// them from looking like twins.
+// Every character type in the game, as a real person. Options: model; tints (hair, beard,
+// shirt, skirt, trousers: multiplied with the built colour; scarf: the cloth colour); show or
+// hide kippah / tzitzit / beard / glasses; hat: 'fedora' | 'flatcap' | 'uniform' | 'captain'.
 export const REAL_LOOKS = {
-  boy: { model: 'real_boy', hair: 0xffffff, shirt: 0xffffff },
-  boy2: { model: 'real_boy', hair: 0x553322, glasses: false, shirt: 0xdde8ff },
-  girl: { model: 'real_girl', hair: 0xffffff, shirt: 0xffffff },
+  boy: { model: 'real_boy' },
+  boy2: { model: 'real_boy', hair: 0x553322, shirt: 0xdde8ff },
+  girl: { model: 'real_girl' },
   girl2: { model: 'real_girl', hair: 0x3a2418, shirt: 0xffd6e0, skirt: 0x5a2a3a },
-  chassid: { model: 'real_man', hat: true, hair: 0x555555, beard: 0x666666 },
+  chassid: { model: 'real_man', hat: 'fedora', hair: 0x555555, beard: 0x666666 },
+  chassid2: { model: 'real_man', hat: 'fedora', hair: 0x6a4a35, beard: 0x8a5a38, glasses: false },
+  chassid3: { model: 'real_elder', hat: 'fedora', glasses: true },
+  villager: { model: 'real_man', hat: 'flatcap', hair: 0x7a5030, beard: 0x9a6a40, glasses: false, shirt: 0xc8b898 },
+  villagerW: { model: 'real_woman' },
+  villagerW2: { model: 'real_woman', scarf: 0x2c3a5a, shirt: 0xe8dcc8, skirt: 0x5a4030 },
+  librarian: { model: 'real_elder', glasses: true },
+  conductor: { model: 'real_man', hat: 'uniform', kippah: false, tzitzit: false, beard: false, glasses: false, shirt: 0x34426a },
+  captain: { model: 'real_elder', hat: 'captain', kippah: false, tzitzit: false, glasses: false, shirt: 0x2a3658, beard: 0xdddddd },
+  passerby: { model: 'real_man', beard: false, glasses: false, shirt: 0xe9eef5 },
+  passerbyW: { model: 'real_woman', scarf: 0x7a3a3a, skirt: 0x3a3a4a },
 };
+
+// small random differences per person in a crowd, so neighbours are never twins
+const HAIRS = [0xffffff, 0x553322, 0x8a5a38, 0x3a2a20, 0x9a6a40, 0x555555];
+const SHIRTS = [0xffffff, 0xf4f0e6, 0xdde8ff, 0xe8f0e0, 0xfff0e0];
+const SCARVES = [0x2c3a5a, 0x5a2c3a, 0x3a4a2c, 0x6a4a2a, 0x403050, 0x7a3a3a];
+let seedN = 7;
+const pick = (arr) => arr[(seedN = (seedN * 1103515245 + 12345) >>> 0) % arr.length];
 
 let baseMats = null;
 function materialsFor(o) {
@@ -30,45 +51,76 @@ function materialsFor(o) {
       shoes: std({ roughness: 0.25, metalness: 0.1 }),
       hair: std({ roughness: 0.9, side: THREE.DoubleSide }),
       beard: std({ roughness: 0.95, side: THREE.DoubleSide }),
-      kippah: new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 1, sheen: 1, sheenColor: new THREE.Color(0x3a3a48) }),
+      kippah: new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.95, sheen: 1, sheenColor: new THREE.Color(0x4a4a5c), sheenRoughness: 0.45 }),
+      scarf: std({ roughness: 0.9, side: THREE.DoubleSide }),
       eyes: std({ roughness: 0.08 }),
       glasses: std({ roughness: 0.3, metalness: 0.7 }),
       tzitzit: std({ roughness: 0.9 }),
     };
   }
-  return baseMats[o.material.name];
+  return baseMats[o.material.name] || o.material;
 }
 
-
-const hatMaterial = new THREE.MeshStandardMaterial({ color: 0x050506, roughness: 0.75, envMapIntensity: 0.4 });
-function makeHat() {
+// ---- hats (attached to the head bone)
+const HAT_MATS = {
+  black: new THREE.MeshStandardMaterial({ color: 0x050506, roughness: 0.75, envMapIntensity: 0.4 }),
+  band: new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.3 }),
+  tweed: new THREE.MeshStandardMaterial({ color: 0x5a4a3a, roughness: 0.95 }),
+  navy: new THREE.MeshStandardMaterial({ color: 0x1c2540, roughness: 0.6 }),
+  white: new THREE.MeshStandardMaterial({ color: 0xf0f0ea, roughness: 0.6 }),
+  gold: new THREE.MeshStandardMaterial({ color: 0xc9a23a, roughness: 0.35, metalness: 0.9 }),
+  visor: new THREE.MeshStandardMaterial({ color: 0x0a0a0a, roughness: 0.25 }),
+};
+const hatMaterial = HAT_MATS.black;
+const mesh = (geo, mat, y = 0) => { const m = new THREE.Mesh(geo, mat); m.position.y = y; m.castShadow = true; return m; };
+function makeHat(kind) {
   const g = new THREE.Group();
-  const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.095, 0.13, 24), hatMaterial);
-  crown.position.y = 0.075;
-  const dent = new THREE.Mesh(new THREE.SphereGeometry(0.086, 20, 8, 0, Math.PI * 2, 0, 0.6), hatMaterial);
-  dent.scale.y = 0.4; dent.position.y = 0.13;
-  const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.008, 32), hatMaterial);
-  const band = new THREE.Mesh(new THREE.CylinderGeometry(0.096, 0.097, 0.025, 24), new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.3 }));
-  band.position.y = 0.025;
-  g.add(crown, dent, brim, band);
-  g.traverse((m) => { if (m.isMesh) m.castShadow = true; });
+  if (kind === 'flatcap') {
+    const top = mesh(new THREE.SphereGeometry(0.1, 24, 10, 0, Math.PI * 2, 0, Math.PI / 2), HAT_MATS.tweed, 0.0);
+    top.scale.set(1, 0.42, 1.08);
+    const visor = mesh(new THREE.CylinderGeometry(0.06, 0.07, 0.008, 20, 1, false, -0.9, 1.8), HAT_MATS.tweed, 0.004);
+    visor.position.z = 0.085; visor.scale.z = 0.9;
+    g.add(top, visor);
+  } else if (kind === 'uniform' || kind === 'captain') {
+    const crown = mesh(new THREE.CylinderGeometry(0.105, 0.094, 0.07, 28), kind === 'captain' ? HAT_MATS.white : HAT_MATS.navy, 0.045);
+    const band = mesh(new THREE.CylinderGeometry(0.096, 0.096, 0.03, 28), HAT_MATS.visor, 0.018);
+    const visor = mesh(new THREE.CylinderGeometry(0.07, 0.075, 0.008, 20, 1, false, -0.8, 1.6), HAT_MATS.visor, 0.002);
+    visor.position.z = 0.08; visor.rotation.x = 0.15;
+    const badge = mesh(new THREE.SphereGeometry(0.012, 10, 6), HAT_MATS.gold, 0.05);
+    badge.position.z = 0.1;
+    g.add(crown, band, visor, badge);
+  } else {
+    const crown = mesh(new THREE.CylinderGeometry(0.085, 0.095, 0.13, 24), HAT_MATS.black, 0.075);
+    const dent = mesh(new THREE.SphereGeometry(0.086, 20, 8, 0, Math.PI * 2, 0, 0.6), HAT_MATS.black, 0.13);
+    dent.scale.y = 0.4;
+    const brim = mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.008, 32), HAT_MATS.black);
+    g.add(crown, dent, brim, mesh(new THREE.CylinderGeometry(0.096, 0.097, 0.025, 24), HAT_MATS.band, 0.025));
+  }
   return g;
 }
 
-/** Clone a person and apply a variation: tints, glasses, hat, size. */
+/** Clone a person and apply a variation: tints, parts shown or hidden, hat, size. */
 function makePerson(name, v = {}) {
   const gltf = loadModelSync(name);
   const model = cloneSkinned(gltf.scene);
   const bones = {};
-  const tint = { hair: v.hair, beard: v.beard ?? v.hair, shirt: v.shirt, skirt: v.skirt };
+  const tint = { hair: v.hair, beard: v.beard === false ? undefined : (v.beard ?? v.hair), shirt: v.shirt, skirt: v.skirt, trousers: v.trousers };
+  const hide = { glasses: v.glasses === false, kippah: v.kippah === false || !!v.hat, tzitzit: v.tzitzit === false, beard: v.beard === false };
   model.traverse((o) => {
     if (o.isBone) bones[o.name] = o;
     if (!o.isMesh) return;
+    const nm = o.material.name;
     const m = materialsFor(o);
-    const t = tint[o.material.name];
-    o.material = t !== undefined && t !== 0xffffff ? m.clone() : m;
-    if (t !== undefined && t !== 0xffffff) o.material.color.multiply(new THREE.Color(t));
-    if (o.material.name === 'glasses' && v.glasses === false) o.visible = false;
+    const t = tint[nm];
+    if (nm === 'scarf' && v.scarf) {
+      o.material = m.clone();
+      o.material.vertexColors = false;
+      o.material.color.set(v.scarf);
+    } else if (t !== undefined && t !== 0xffffff) {
+      o.material = m.clone();
+      o.material.color.multiply(new THREE.Color(t));
+    } else o.material = m;
+    if (hide[nm]) o.visible = false;
     o.castShadow = true;
     o.receiveShadow = true;
     o.frustumCulled = false;
@@ -76,10 +128,11 @@ function makePerson(name, v = {}) {
   if (v.scale) model.scale.setScalar(v.scale);
   if (v.hat) {
     model.updateMatrixWorld(true);
-    const hat = makeHat();
+    const hat = makeHat(v.hat);
     const top = new THREE.Box3().setFromObject(model).max.y / (v.scale || 1);
-    hat.position.set(0, top - bones.head.getWorldPosition(new THREE.Vector3()).y / (v.scale || 1) - 0.06, -0.01);
-    hat.rotation.x = -0.08;
+    const drop = v.hat === 'fedora' ? 0.06 : 0.045;
+    hat.position.set(0, top - bones.head.getWorldPosition(new THREE.Vector3()).y / (v.scale || 1) - drop, v.hat === 'fedora' ? -0.01 : -0.005);
+    hat.rotation.x = v.hat === 'fedora' ? -0.08 : -0.12;
     bones.head.add(hat);
   }
   return { model, bones };
@@ -97,6 +150,17 @@ export async function loadPeople() {
   REAL_MODELS.forEach((n, i) => cache.set(n, all[i]));
 }
 export const peopleReady = () => REAL_MODELS.every((n) => cache.has(n));
+
+/** A look with per-person variety for crowds (random hair, shirt, scarf, glasses, size). */
+function vary(spec) {
+  const v = { ...spec };
+  if (v.model === 'real_man' || v.model === 'real_boy') { v.hair = pick(HAIRS); if (v.beard !== false) v.beard = v.hair; }
+  if (v.model !== 'real_girl' && v.shirt === undefined) v.shirt = pick(SHIRTS);
+  if (v.model === 'real_woman') v.scarf = v.scarf ?? pick(SCARVES);
+  if (v.model === 'real_man' && v.glasses === undefined) v.glasses = pick([true, false, false]);
+  v.scale = (v.scale || 1) * (0.95 + (pick([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]) / 10) * 0.1);
+  return v;
+}
 
 // ---------------------------------------------------------------- posing helpers
 const _qp = new THREE.Quaternion(), _want = new THREE.Vector3(), _rest = new THREE.Vector3(), _q = new THREE.Quaternion(), _root = new THREE.Quaternion();
@@ -153,8 +217,8 @@ const LEARNER_VARIANTS = [
   { model: 'real_man', glasses: true },
   { model: 'real_elder', glasses: true, shirt: 0xf4f0e6 },
   { model: 'real_man', glasses: false, hair: 0x6a4a35, beard: 0x8a5a38, shirt: 0xd8e6ff, scale: 0.97 },
-  { model: 'real_man', glasses: false, hat: true, hair: 0x444444, beard: 0x444444, scale: 1.04 },
-  { model: 'real_elder', glasses: false, hat: true },
+  { model: 'real_man', glasses: false, hat: 'fedora', hair: 0x444444, beard: 0x444444, scale: 1.04 },
+  { model: 'real_elder', glasses: false, hat: 'fedora' },
   { model: 'real_man', glasses: true, hair: 0x7a5030, beard: 0x9a6a40, scale: 1.02 },
 ];
 
@@ -194,10 +258,17 @@ export function createLearner({ pose = 'read', phase = 0, speed = 2.2, variant =
  * breathing, jump/fall, carrying books in both arms and a happy cheer.
  */
 export class RealCharacter {
-  constructor(look = 'boy') {
-    const spec = REAL_LOOKS[look] || REAL_LOOKS.boy;
+  /**
+   * opts.crowd: a background person (simplified model + random variety);
+   * opts.dancer: dances with raised arms; opts.speedRef: game speed that maps to timeScale 1.
+   */
+  constructor(look = 'boy', { crowd = false, dancer = false, speedRef = null } = {}) {
+    let spec = REAL_LOOKS[look] || REAL_LOOKS.boy;
+    if (crowd) spec = vary(spec);
     this.look = look;
-    const { model, bones } = makePerson(spec.model, spec);
+    this.dancer = dancer;
+    this.speedRef = speedRef || { walk: 3.4, sprint: 7 };
+    const { model, bones } = makePerson(crowd ? `${spec.model}_lo` : spec.model, spec);
     this.model = model;
     this.bones = bones;
     this.group = new THREE.Group();
@@ -218,14 +289,24 @@ export class RealCharacter {
     this.update(0);
   }
 
-  play(name, fade = 0.2, { timeScale = 1 } = {}) {
-    if (name !== this.anim) { this.anim = name; this.animT = 0; }
+  play(name, fade = 0.2, { timeScale = 1, once = false } = {}) {
+    if (name !== this.anim || once) { this.anim = name; this.animT = 0; }
+    this.once = once ? 1.4 : 0;
     this.setSpeed(timeScale);
   }
 
-  // the game passes speed / 3.4 for walking and speed / 7 for sprinting
+  /** Mirrors the AnimationAction the game checks: a one-shot (`once`) gesture ends after 1.4 s. */
+  get current() {
+    return { isRunning: () => !this.once || this.animT < this.once };
+  }
+
+  get currentName() {
+    return this.anim;
+  }
+
+  // the game passes speed / speedRef as the time scale
   setSpeed(ts) {
-    this.speed = this.anim === 'sprint' ? ts * 7 : this.anim === 'walk' ? ts * 3.4 : 0;
+    this.speed = this.anim === 'sprint' ? ts * this.speedRef.sprint : this.anim === 'walk' ? ts * this.speedRef.walk : 0;
   }
 
   update(dt) {
@@ -280,6 +361,16 @@ export class RealCharacter {
       if (carrying) {
         up = [sx * 0.18, -0.85, 0.45];
         low = [-sx * 0.55, 0.2, 0.8];
+      } else if (this.dancer && (moving || a === 'emote-yes')) {
+        // circle dance: arms up and swaying with the beat, hands open
+        const w = Math.sin(this.t * 4.2 + off);
+        up = [sx * (0.75 + 0.15 * w), 0.55 + 0.2 * w, 0.2];
+        low = [sx * 0.2, 1, 0.15 + 0.1 * w];
+      } else if (a === 'interact-right' && side === 'r') {
+        // explaining: the right hand raised in front, palm out, moving a little
+        const w = Math.sin(this.animT * 6) * 0.15;
+        up = [-0.25, -0.35, 0.9];
+        low = [0.1 + w, 0.75, 0.6];
       } else if (a === 'emote-yes') {
         up = [sx * 0.55, 0.8, 0.15];
         low = [sx * 0.25, 1, 0.1];

@@ -22,7 +22,7 @@ from collections import defaultdict
 import numpy as np
 
 DATA, OUTDIR = sys.argv[1], sys.argv[2]
-ONLY = sys.argv[3:] or ['man', 'elder', 'boy', 'girl']
+ONLY = sys.argv[3:] or ['man', 'elder', 'boy', 'girl', 'woman']
 SCALE = 0.1  # MakeHuman units are decimetres
 
 PRESETS = {
@@ -40,6 +40,10 @@ PRESETS = {
     'boy': dict(targets=[('caucasian-male-child', 1), ('universal-male-child-averagemuscle-averageweight', 1),
                          ('height/male-child-averagemuscle-averageweight-maxheight', 0.22)],
                 beard=None, glasses=False, tzitzit=True, hair=(0.16, 0.1, 0.06), kippah=True, skin=(0.8, 0.6, 0.5)),
+    'woman': dict(targets=[('caucasian-female-young', 1), ('universal-female-young-averagemuscle-averageweight', 1),
+                           ('caucasian-female-old', 0.1)],
+                  beard=None, glasses=False, tzitzit=False, hair=(0.2, 0.13, 0.08), kippah=False, scarf=(0.32, 0.18, 0.24),
+                  skirt=True, shirt=(0.86, 0.84, 0.8), skin=(0.8, 0.6, 0.5)),
     'girl': dict(targets=[('caucasian-female-child', 1), ('universal-female-child-averagemuscle-averageweight', 1),
                           ('height/female-child-averagemuscle-averageweight-maxheight', 0.3)],
                  beard=None, glasses=False, tzitzit=False, hair=(0.2, 0.12, 0.07), kippah=False, long_hair=True,
@@ -159,9 +163,11 @@ def build(name, cfg):
 
     def add_solid(pname, P, I, bone, col):
         m = len(P)
+        cols = np.asarray(col, np.float32)
+        cols = cols if cols.ndim == 2 else np.tile(cols, (m, 1))
         jj = np.zeros((m, 4), np.uint8); jj[:, 0] = bidx[bone]
         ww = np.zeros((m, 4), np.float32); ww[:, 0] = 1
-        parts.append((pname, P.astype(np.float32), vnormals(P, I).astype(np.float32), np.tile(np.array(col, np.float32), (m, 1)), jj, ww, I.astype(np.uint32)))
+        parts.append((pname, P.astype(np.float32), vnormals(P, I).astype(np.float32), cols, jj, ww, I.astype(np.uint32)))
 
     def shell(field, edge):
         """Faces touching a region (field > 0) and per-vertex offsets that dive under the skin
@@ -216,6 +222,29 @@ def build(name, cfg):
         Pb[:, 2] += 0.3 * bd['length'] * chin
         add_part('beard', fids, offset=off, color=bd['color'], P=Pb)
 
+    # ---- head covering (tichel) for married women: over the scalp to the nape, smooth edges
+    if cfg.get('scarf'):
+        zr = np.clip((V[:, 2] - headc[2]) / (0.08 * hs), -1, 1)
+        line = np.where(zr > 0.2, eye_y + 0.03 * hs, eye_y - 0.07 * hs * (0.2 - zr) / 1.2)
+        sfield = np.minimum(yv - line, 0.04 - np.exp(-(((ax - 0.07 * hs) / (0.02 * hs)) ** 2 + ((yv - eye_y + 0.01 * hs) / (0.025 * hs)) ** 2 + ((V[:, 2] - headc[2]) / (0.025 * hs)) ** 2)) * 0.06)
+        sfield[~in_head] = -1
+        fids_s, ks = shell(sfield, 0.008)
+        add_part('scarf', fids_s, offset=-0.002 + 0.022 * ks, color=cfg['scarf'])
+
+    # kippah frame (used to clear the hair under it and to build it below)
+    if cfg['kippah']:
+        scalp = hd[(yv[hd] > eye_y + 0.02 * hs)]
+        top_i = scalp[np.argmax(yv[scalp])]
+        n_up = np.array([0.0, 1.0, -0.25]); n_up /= np.linalg.norm(n_up)  # the crown, tipped a little back
+        a = np.array([1.0, 0, 0]); b = np.cross(n_up, a); b /= np.linalg.norm(b)
+        c0 = V[top_i] + b * (0.024 * hs)  # centre a little behind the top of the head (b points back)
+        Nb = vnormals(V, tris_of(groups['body']))
+        scalp = scalp[(Nb[scalp] @ n_up) > 0.25]  # only the upward-facing scalp, never the face or neck
+        rel = V[scalp] - c0
+        su, sv, sh = rel @ a, rel @ b, rel @ n_up  # scalp in the kippah's own frame
+
+        R = 0.068 * hs + 0.004
+
     # ---- hair: short on the scalp, or long (girl) from the hair helper without the fringe
     zrel = np.clip((V[:, 2] - headc[2]) / (0.08 * hs), -1, 1)  # +1 forehead, -1 back of the head
     hairline = np.where(zrel > 0.3, eye_y + (0.045 * zrel + 0.025) * hs, eye_y - 0.035 * hs * (1 - zrel) / 1.3)
@@ -232,37 +261,50 @@ def build(name, cfg):
         Ph[:, 2] -= 0.02 * back  # falls down the back, behind the shoulders
         add_part('hair', hf, offset=0.004, color=cfg['hair'], P=Ph)
 
-    # ---- kippah: a round velvet dome on the crown (its own mesh, with a rim)
+    # ---- kippah: black velvet laid over the scalp itself (so it hugs the head and never lets hair
+    # through). The scalp under it is subdivided finely, so its round edge, the four sewn panels
+    # and the stitched edge come out smooth; the edge dives under the hair in a clean circle.
     if cfg['kippah']:
-        crown = np.array([headc[0], V[hd, 1].max(), headc[2] - 0.03 * hs])
-        near = hd[np.linalg.norm(V[hd] - crown, axis=1) < 0.09 * hs]
-        A = np.c_[2 * V[near], np.ones(len(near))]
-        sol = np.linalg.lstsq(A, (V[near] ** 2).sum(1), rcond=None)[0]
-        c0, rs = sol[:3], np.sqrt(sol[3] + (sol[:3] ** 2).sum())
-        axis = crown - c0; axis /= np.linalg.norm(axis)
-        a = np.cross(axis, [1, 0, 0]); a /= np.linalg.norm(a); b = np.cross(axis, a)
-        th_max = np.arcsin(min(0.95, 0.072 * hs / rs))
-        P, I = [], []
-        rings, seg = 7, 32
-        for layer, rr in enumerate((rs + 0.007, rs + 0.0045)):
-            for i in range(rings + 1):
-                th = th_max * i / rings
-                for s in range(seg):
-                    ph = 2 * np.pi * s / seg
-                    d = np.cos(th) * axis + np.sin(th) * (np.cos(ph) * a + np.sin(ph) * b)
-                    P.append(c0 + rr * d)
-        P = np.array(P)
-        L = (rings + 1) * seg
-        for i in range(rings):
-            for s in range(seg):
-                p0, p1 = i * seg + s, i * seg + (s + 1) % seg
-                I += [[p0, p1, p0 + seg], [p1, p1 + seg, p0 + seg]]  # outer
-                I += [[L + p0, L + p0 + seg, L + p1], [L + p1, L + p0 + seg, L + p1 + seg]]  # inner
-        e = rings * seg
-        for s in range(seg):  # rim
-            p0, p1 = e + s, e + (s + 1) % seg
-            I += [[p0, L + p0, p1], [p1, L + p0, L + p1]]
-        add_solid('kippah', P, np.array(I), 'head', (0.02, 0.02, 0.025))
+        Nb = vnormals(V, tris_of(groups['body']))
+        kf_v = lambda P: R - np.hypot((P - c0) @ a, (P - c0) @ b)
+        cand = [fi for fi in groups['body'] if in_head[faces[fi]].all() and (kf_v(V[faces[fi]]) > -0.008).any()
+                and ((V[faces[fi]] - c0) @ n_up > -0.08).all()]
+        T = tris_of(cand)
+        n = 7
+        bary = np.array([(i / n, j / n) for i in range(n + 1) for j in range(n + 1 - i)])
+        idx = {(i, j): k for k, (i, j) in enumerate((i, j) for i in range(n + 1) for j in range(n + 1 - i))}
+        sub = []
+        for i in range(n):
+            for j in range(n - i):
+                sub.append([idx[(i, j)], idx[(i + 1, j)], idx[(i, j + 1)]])
+                if j < n - i - 1:
+                    sub.append([idx[(i + 1, j)], idx[(i + 1, j + 1)], idx[(i, j + 1)]])
+        sub = np.array(sub)
+        w0 = 1 - bary[:, 0] - bary[:, 1]
+        P_all, I_all, m = [], [], len(bary)
+        for t, (i0, i1, i2) in enumerate(T):
+            p = w0[:, None] * V[i0] + bary[:, :1] * V[i1] + bary[:, 1:] * V[i2]
+            nn = w0[:, None] * Nb[i0] + bary[:, :1] * Nb[i1] + bary[:, 1:] * Nb[i2]
+            nn /= np.linalg.norm(nn, axis=1, keepdims=True)
+            f = kf_v(p)
+            kk = smooth01(f / 0.004)
+            off = -0.003 + 0.0135 * kk + 0.003 * np.clip(f / R, 0, 1)
+            P_all.append(p + nn * off[:, None])
+            keep = (f[sub] > -0.004).any(1)
+            I_all.append(sub[keep] + t * m)
+        P = np.vstack(P_all); I = np.vstack(I_all)
+        used = np.unique(I); remap = -np.ones(len(P), np.int64); remap[used] = np.arange(len(used))
+        P = P[used]; I = remap[I]
+        rel = P - c0
+        ph = np.arctan2(rel @ b, rel @ a)
+        f = kf_v(P)
+        seam = np.abs(((ph / (np.pi / 2)) % 1) - 0.5) > 0.485
+        edge = (f > 0) & (f < 0.0045)
+        stitch = edge & (np.sin(ph * 90) > 0.3)
+        kc = np.tile(np.array([0.034, 0.034, 0.04], np.float32), (len(P), 1))
+        kc[seam | edge] = [0.017, 0.017, 0.02]
+        kc[stitch] = [0.05, 0.05, 0.056]
+        add_solid('kippah', P, I, 'head', kc)
 
     # ---- clothes from the tights helper
     tf = groups['helper-tights']
@@ -336,7 +378,7 @@ def build(name, cfg):
 
 
 MAT = {'skin': (0.55, 0), 'shirt': (0.85, 0), 'trousers': (0.75, 0), 'skirt': (0.8, 0), 'shoes': (0.3, 0),
-       'hair': (0.85, 0), 'beard': (0.9, 0), 'kippah': (0.95, 0), 'eyes': (0.15, 0), 'glasses': (0.35, 0.6), 'tzitzit': (0.85, 0)}
+       'hair': (0.85, 0), 'beard': (0.9, 0), 'kippah': (0.95, 0), 'eyes': (0.15, 0), 'glasses': (0.35, 0.6), 'tzitzit': (0.85, 0), 'scarf': (0.9, 0)}
 
 
 def write_glb(path, parts, head):
@@ -359,7 +401,7 @@ def write_glb(path, parts, head):
             r, m = MAT[name]
             matidx[name] = len(materials)
             materials.append({'name': name, 'pbrMetallicRoughness': {'baseColorFactor': [1, 1, 1, 1], 'roughnessFactor': r, 'metallicFactor': m},
-                              **({'doubleSided': True} if name in ('kippah', 'hair', 'beard', 'skirt') else {})})
+                              **({'doubleSided': True} if name in ('kippah', 'hair', 'beard', 'skirt', 'scarf') else {})})
         prims.append({'attributes': {'POSITION': add(P, 34962, minmax=True), 'NORMAL': add(Nn, 34962), 'COLOR_0': add(C, 34962),
                                      'JOINTS_0': add(JJ, 34962, 5121, 'VEC4'), 'WEIGHTS_0': add(WW, 34962, 5126, 'VEC4')},
                       'indices': add(I.reshape(-1), 34963, 5125, 'SCALAR'), 'material': matidx[name]})

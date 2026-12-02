@@ -194,6 +194,7 @@ export default function SeforimJourney({ appMode = false, fullAccess = false }) 
     game.styleName = ART_STYLE;
     game.bonusTowers = TEST_BUILD;
     game.realLibrary = TEST_BUILD;
+    game.realPeople = TEST_BUILD;
     game.init()
       .then(() => game.loadChapter('lubavitch', { lang: initial.lang }))
       .catch((e) => { console.error(e); setError(e?.code === 'webgl' ? 'webgl' : e?.message || String(e)); });

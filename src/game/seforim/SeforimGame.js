@@ -26,7 +26,7 @@ import {
 } from './world';
 import { buildIntroSets, setIntroScene, updateCinematic } from './intro';
 import { makeLibraryKit, buildBookcases, buildStudyTable, buildFloor } from './library-real';
-import { loadLearners } from './learner';
+import { loadPeople, peopleReady, createLearner, RealCharacter } from './people';
 import { Character, CHARACTER_MODELS, LOOKS, isLoaded, loadModel, preloadModels, prop } from './characters';
 
 // Models the first chapter needs (loaded before the title shows); the rest stream in afterwards.
@@ -258,7 +258,7 @@ export class SeforimGame {
       return;
     }
     const old = this.hero;
-    this.hero = new Character(kind);
+    this.hero = this.realHero && peopleReady() ? new RealCharacter(kind) : new Character(kind);
     if (old) {
       this.hero.group.position.copy(old.group.position);
       this.hero.group.rotation.copy(old.group.rotation);
@@ -453,6 +453,12 @@ export class SeforimGame {
     const builders = { intro: this.buildIntro, lubavitch: this.buildLubavitch, otwock: this.buildOtwock, ship: this.buildShip, '770': this.build770, celebration: this.buildCelebration };
     await builders[id].call(this);
     if (this.disposed || this.L !== L) return;
+    // realistic hero in the realistic library chapter (test build sample)
+    const realHero = id === '770' && this.realLibrary && peopleReady();
+    if (realHero !== !!this.realHero) {
+      this.realHero = realHero;
+      if (this.hero) this.setCharacter(this.characterKind);
+    }
     this.spawnPlayer();
     this.addQuestGiver();
     this.applyStyleToLevel();
@@ -1236,7 +1242,7 @@ export class SeforimGame {
     const W = C * S, D = RW * S;
     const real = this.realLibrary;
     const kit = real ? await makeLibraryKit() : null;
-    const makeLearner = real ? await loadLearners().catch(() => null) : null;
+    const makeLearner = real ? await loadPeople().then(() => createLearner).catch(() => null) : null;
     if (this.L !== L) return;
     const floor = real ? buildFloor(kit, W + 2, D + 2) : new THREE.Mesh(new THREE.BoxGeometry(W + 2, 0.4, D + 2), new THREE.MeshStandardMaterial({ map: this.plankTexture(), roughness: 0.9 }));
     if (!real) {
@@ -1352,7 +1358,7 @@ export class SeforimGame {
       this.staticBox(wx + bz * s, 0.5, wz + bz * c, 1.02, 0.5, 0.78, { rotY, occlude: false });
       if (makeLearner) {
         seats.forEach((st, j) => {
-          const ln = makeLearner({ pose: (i + j) % 2 ? 'think' : 'read', phase: i * 1.7 + j * 2.3, speed: 2 + ((i + j) % 3) * 0.35 });
+          const ln = makeLearner({ pose: (i + j) % 2 ? 'think' : 'read', phase: i * 1.7 + j * 2.3, speed: 2 + ((i + j) % 3) * 0.35, variant: i * 2 + j });
           ln.group.position.set(st.x, 0, st.z + 0.08);
           ln.group.userData.shared = true;
           group.add(ln.group);

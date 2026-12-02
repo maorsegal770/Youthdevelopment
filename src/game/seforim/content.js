@@ -539,7 +539,8 @@ export const FUNNEL_UI = {
 // How numbers in the narration are spoken (captions keep the digits).
 export const SPOKEN = {
   // 'הרביים' / 'הרבי' are said with an e-sound (Rebbe), not 'harabbi': vocalized so the voice reads them right
-  he: [['הרביים', 'הָרֵבִּיִּים'], ['הרבי', 'הָרֵבִּי'], ['770', 'שבע מאות ושבעים'], ['תשמ"ה', 'תשמ״ה'], ['תשמ"ז', 'תשמ״ז']],
+  // 'דידן נצח' is said 'Didan Notzach' (the vav with a holam), not 'nitzach'
+  he: [['דידן נצח', 'דִּידָן נוֹצַח'], ['הרביים', 'הָרֵבִּיִּים'], ['הרבי', 'הָרֵבִּי'], ['770', 'שבע מאות ושבעים'], ['תשמ"ה', 'תשמ״ה'], ['תשמ"ז', 'תשמ״ז']],
   en: [['770', 'seven-seventy'], ['1985', 'nineteen eighty-five'], ['1987', 'nineteen eighty-seven']],
 };
 export const toSpoken = (text, lang) => (SPOKEN[lang] || []).reduce((t, [a, b]) => t.split(a).join(b), text);

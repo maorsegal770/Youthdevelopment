@@ -498,7 +498,7 @@ export default function SeforimJourney({ appMode = false, fullAccess = false }) 
         )}
 
         {inGame && st === 'rhythm' && <RhythmLane gameRef={gameRef} lang={lang} />}
-        {inGame && st === 'playing' && say && <SpeechBubble gameRef={gameRef} say={say} lang={lang} />}
+        {inGame && st === 'playing' && say && <SpeechBubble gameRef={gameRef} say={say} lang={lang} touch={touch} />}
 
         {/* ---------------- overlays */}
         {(() => {
@@ -784,27 +784,52 @@ export default function SeforimJourney({ appMode = false, fullAccess = false }) 
   );
 }
 
-function SpeechBubble({ gameRef, say, lang }) {
-  const [pos, setPos] = useState(null);
+function SpeechBubble({ gameRef, say, lang, touch }) {
+  const boxRef = useRef(null);
+  const tailRef = useRef(null);
+  // Positioned every frame without React state: above the speaker's head, but always kept
+  // whole inside the screen (below the HUD, above the touch controls), the tail still
+  // pointing at the speaker. With the speaker off-screen it rests at the bottom centre.
   useEffect(() => {
     let raf;
     const tick = () => {
-      setPos(gameRef.current?.bubbleAnchor || null);
+      const box = boxRef.current;
+      const parent = box?.parentElement;
+      if (box && parent) {
+        const W = parent.clientWidth, H = parent.clientHeight;
+        const w = box.offsetWidth, h = box.offsetHeight;
+        const top0 = Math.min(110, H * 0.18); // the HUD
+        const bottom0 = touch ? 150 : 24; // joystick / jump buttons
+        const m = 12;
+        const pos = gameRef.current?.bubbleAnchor;
+        let x, y, tail = null;
+        if (pos && pos.x > -0.1 && pos.x < 1.1 && pos.y > -0.2 && pos.y < 1.05) {
+          const ax = pos.x * W, ay = pos.y * H;
+          x = Math.min(Math.max(ax - w / 2, m), W - w - m);
+          y = Math.min(Math.max(ay - h - 14, top0), H - h - bottom0);
+          tail = Math.min(Math.max(ax - x, 18), w - 18);
+        } else {
+          x = (W - w) / 2;
+          y = H - h - bottom0;
+        }
+        box.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+        box.style.opacity = '1';
+        if (tailRef.current) {
+          tailRef.current.style.display = tail === null ? 'none' : 'block';
+          if (tail !== null) tailRef.current.style.left = `${tail}px`;
+        }
+      }
       raf = requestAnimationFrame(tick);
     };
     tick();
     return () => cancelAnimationFrame(raf);
-  }, [gameRef]);
-  // bubble above the speaker when visible, otherwise docked at the bottom of the screen
-  const style = pos && pos.x > 0.05 && pos.x < 0.95 && pos.y > 0.12 && pos.y < 0.9
-    ? { left: `${pos.x * 100}%`, top: `${pos.y * 100}%`, transform: 'translate(-50%, -100%)' }
-    : { left: '50%', bottom: '1.25rem', transform: 'translateX(-50%)' };
+  }, [gameRef, touch]);
   return (
-    <div className="absolute pointer-events-none z-10 max-w-[min(22rem,80%)]" style={style} dir={lang === 'he' ? 'rtl' : 'ltr'}>
+    <div ref={boxRef} className="absolute left-0 top-0 pointer-events-none z-20 max-w-[min(22rem,86%)] opacity-0" dir={lang === 'he' ? 'rtl' : 'ltr'}>
       <div key={say.text[lang]} className="relative rounded-2xl bg-[#fffaf0] text-[#3a2414] px-4 py-2.5 shadow-xl border-2 border-[#e6c48a] animate-in fade-in zoom-in-95">
         <div className="text-[11px] font-bold text-amber-700">{say.name[lang]}</div>
         <div className="text-base font-semibold leading-snug">{say.text[lang]}</div>
-        <div className="absolute left-1/2 -bottom-2 w-4 h-4 bg-[#fffaf0] border-b-2 border-r-2 border-[#e6c48a] rotate-45 -translate-x-1/2" />
+        <div ref={tailRef} className="absolute -bottom-2 w-4 h-4 bg-[#fffaf0] border-b-2 border-r-2 border-[#e6c48a] rotate-45 -translate-x-1/2" />
       </div>
     </div>
   );

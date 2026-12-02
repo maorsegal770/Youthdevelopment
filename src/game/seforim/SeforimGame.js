@@ -731,7 +731,8 @@ export class SeforimGame {
     if (g.c.current && !g.c.current.isRunning()) g.c.play('idle', 0.3);
     g.talking = near;
     // project the speech bubble anchor to the screen
-    const head = g.c.group.position.clone().add(new THREE.Vector3(0, 2.6, 0)).project(this.camera);
+    // just above the speaker's head (real people ~1.7 m; the cartoon ones a bit taller with hats)
+    const head = g.c.group.position.clone().add(new THREE.Vector3(0, (g.c.height || 2.1) + 0.3, 0)).project(this.camera);
     this.bubbleAnchor = head.z < 1 ? { x: (head.x + 1) / 2, y: (1 - head.y) / 2 } : null;
   }
 

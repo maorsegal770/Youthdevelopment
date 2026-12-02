@@ -87,7 +87,7 @@ def resources_arsc():
 
 # ---------------------------------------------------------------- manifest
 MANIFEST = f'''<?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="{PKG}" android:versionCode="9" android:versionName="3.0">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="{PKG}" android:versionCode="10" android:versionName="3.1">
   <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="34"/>
   <application android:label="{LABEL}" android:icon="{ICON_ID}" android:hardwareAccelerated="true" android:allowBackup="true">
     <activity android:name="{CLASS_PKG}.MainActivity" android:exported="true" android:configChanges="1952">

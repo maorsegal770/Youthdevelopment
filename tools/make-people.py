@@ -31,12 +31,12 @@ PRESETS = {
                          ('proportions/male-young-averagemuscle-averageweight-idealproportions', 0.6),
                          ('universal-male-young-averagemuscle-maxweight', 0.15)],
                 beard=dict(color=(0.09, 0.07, 0.055), length=0.045, full=0.012), glasses=True, tzitzit=True,
-                hair=(0.07, 0.055, 0.045), kippah=True, skin=(0.74, 0.53, 0.43)),
+                hair=(0.07, 0.055, 0.045), kippah=True, jacket=True, skin=(0.74, 0.53, 0.43)),
     'elder': dict(targets=[('caucasian-male-young', 0.45), ('caucasian-male-old', 0.55),
                            ('universal-male-young-averagemuscle-maxweight', 0.4),
                            ('height/male-young-averagemuscle-averageweight-minheight', 0.1)],
                   beard=dict(color=(0.42, 0.4, 0.37), length=0.075, full=0.016), glasses=True, tzitzit=True,
-                  hair=(0.38, 0.36, 0.33), kippah=True, skin=(0.74, 0.54, 0.45)),
+                  hair=(0.38, 0.36, 0.33), kippah=True, jacket=True, skin=(0.74, 0.54, 0.45)),
     'boy': dict(targets=[('caucasian-male-child', 1), ('universal-male-child-averagemuscle-averageweight', 1),
                          ('height/male-child-averagemuscle-averageweight-maxheight', 0.22)],
                 beard=None, glasses=False, tzitzit=True, hair=(0.16, 0.1, 0.06), kippah=True, skin=(0.8, 0.6, 0.5)),
@@ -318,6 +318,25 @@ def build(name, cfg):
     cf = collar(V.T) - yv
     shirt = [fi for fi in tf if (is_arm(fi) or cen(fi)[1] > waist - 0.03) and (cf[faces[fi]] > 0).any()]
     add_part('shirt', shirt, offset=-0.003 + 0.01 * smooth01(cf / 0.012), color=cfg.get('shirt', (0.93, 0.93, 0.92)))
+    # jacket (grown men): black, over the shirt to below the hips, sleeves to the wrist, a V
+    # opening at the front that shows the white shirt; hidden unless a look asks for it, so the
+    # same model serves learners indoors (shirt) and chassidim outdoors (jacket and hat)
+    if cfg.get('jacket'):
+        chest_y = neck[1] - 0.24 * hs
+        hem = head['pelvis'][1] - 0.06 * hs
+        front = V[:, 2] > head['spine_03'][2]
+        vw = np.clip((yv - chest_y) / (neck[1] - chest_y), 0, 1) * 0.115 * hs  # V half-width
+        jf = np.minimum.reduce([
+            collar(V.T) - 0.006 - yv,
+            np.where(front, np.abs(V[:, 0] - neck[0]) - vw, 1),
+            np.where(J[:, 0] == bidx['hand_l'], -1, 1), np.where(J[:, 0] == bidx['hand_r'], -1, 1),
+            yv - hem,
+        ])
+        arm_v = np.isin(J[:, 0], list(arm_bones))
+        jf = np.where(arm_v, np.minimum(collar(V.T) - yv, 1), jf)
+        jfids = [fi for fi in tf if (jf[faces[fi]] > 0).any() and (is_arm(fi) or cen(fi)[1] > hem - 0.03)]
+        hips = np.clip((waist + 0.02 - yv) / 0.12, 0, 1)  # flares a little over the hips
+        add_part('jacket', jfids, offset=-0.004 + (0.019 + 0.01 * hips) * smooth01(jf / 0.01), color=(0.035, 0.035, 0.04))
     shoes = [fi for fi in tf if cen(fi)[1] <= ankle + 0.01]
     if cfg.get('skirt'):
         sk = groups['helper-skirt']
@@ -378,7 +397,7 @@ def build(name, cfg):
 
 
 MAT = {'skin': (0.55, 0), 'shirt': (0.85, 0), 'trousers': (0.75, 0), 'skirt': (0.8, 0), 'shoes': (0.3, 0),
-       'hair': (0.85, 0), 'beard': (0.9, 0), 'kippah': (0.95, 0), 'eyes': (0.15, 0), 'glasses': (0.35, 0.6), 'tzitzit': (0.85, 0), 'scarf': (0.9, 0)}
+       'hair': (0.85, 0), 'beard': (0.9, 0), 'kippah': (0.95, 0), 'eyes': (0.15, 0), 'glasses': (0.35, 0.6), 'tzitzit': (0.85, 0), 'scarf': (0.9, 0), 'jacket': (0.7, 0)}
 
 
 def write_glb(path, parts, head):

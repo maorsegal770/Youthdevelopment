@@ -19,16 +19,17 @@ export const REAL_LOOKS = {
   boy2: { model: 'real_boy', hair: 0x553322, shirt: 0xdde8ff },
   girl: { model: 'real_girl' },
   girl2: { model: 'real_girl', hair: 0x3a2418, shirt: 0xffd6e0, skirt: 0x5a2a3a },
-  chassid: { model: 'real_man', hat: 'fedora', hair: 0x555555, beard: 0x666666 },
-  chassid2: { model: 'real_man', hat: 'fedora', hair: 0x6a4a35, beard: 0x8a5a38, glasses: false },
-  chassid3: { model: 'real_elder', hat: 'fedora', glasses: true },
-  villager: { model: 'real_man', hat: 'flatcap', hair: 0x7a5030, beard: 0x9a6a40, glasses: false, shirt: 0xc8b898 },
+  // chassidim outdoors: black jacket and hat (indoors, at the study tables, shirt and kippah)
+  chassid: { model: 'real_man', hat: 'fedora', jacket: true, hair: 0x555555, beard: 0x666666 },
+  chassid2: { model: 'real_man', hat: 'fedora', jacket: true, hair: 0x6a4a35, beard: 0x8a5a38, glasses: false },
+  chassid3: { model: 'real_elder', hat: 'fedora', jacket: true, glasses: true },
+  villager: { model: 'real_man', hat: 'fedora', jacket: true, hair: 0x7a5030, beard: 0x9a6a40, glasses: false },
   villagerW: { model: 'real_woman' },
   villagerW2: { model: 'real_woman', scarf: 0x2c3a5a, shirt: 0xe8dcc8, skirt: 0x5a4030 },
-  librarian: { model: 'real_elder', glasses: true },
+  librarian: { model: 'real_elder', hat: 'fedora', jacket: true, glasses: true },
   conductor: { model: 'real_man', hat: 'uniform', kippah: false, tzitzit: false, beard: false, glasses: false, shirt: 0x34426a },
   captain: { model: 'real_elder', hat: 'captain', kippah: false, tzitzit: false, glasses: false, shirt: 0x2a3658, beard: 0xdddddd },
-  passerby: { model: 'real_man', beard: false, glasses: false, shirt: 0xe9eef5 },
+  passerby: { model: 'real_man', hat: 'fedora', jacket: true, glasses: false },
   passerbyW: { model: 'real_woman', scarf: 0x7a3a3a, skirt: 0x3a3a4a },
 };
 
@@ -56,6 +57,7 @@ function materialsFor(o) {
       eyes: std({ roughness: 0.08 }),
       glasses: std({ roughness: 0.3, metalness: 0.7 }),
       tzitzit: std({ roughness: 0.9 }),
+      jacket: std({ roughness: 0.72 }),
     };
   }
   return baseMats[o.material.name] || o.material;
@@ -105,7 +107,7 @@ function makePerson(name, v = {}) {
   const model = cloneSkinned(gltf.scene);
   const bones = {};
   const tint = { hair: v.hair, beard: v.beard === false ? undefined : (v.beard ?? v.hair), shirt: v.shirt, skirt: v.skirt, trousers: v.trousers };
-  const hide = { glasses: v.glasses === false, kippah: v.kippah === false || !!v.hat, tzitzit: v.tzitzit === false, beard: v.beard === false };
+  const hide = { glasses: v.glasses === false, kippah: v.kippah === false || !!v.hat, tzitzit: v.tzitzit === false, beard: v.beard === false, jacket: !v.jacket };
   model.traverse((o) => {
     if (o.isBone) bones[o.name] = o;
     if (!o.isMesh) return;

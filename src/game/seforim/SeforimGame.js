@@ -691,6 +691,18 @@ export class SeforimGame {
     const P = this.hero.group.position;
     const near = Math.hypot(P.x - g.c.group.position.x, P.z - g.c.group.position.z) < 4.5;
     const lines = DIALOGUE[L.id].lines;
+    const speaking = near && g.line >= 0 && !g.done;
+    if (near) {
+      // turn to face the hero (smoothly), and nod a little while speaking
+      const G = g.c.group;
+      const want = Math.atan2(P.x - G.position.x, P.z - G.position.z);
+      let d = want - G.rotation.y;
+      d = Math.atan2(Math.sin(d), Math.cos(d));
+      G.rotation.y += d * Math.min(1, dt * 5);
+      if (speaking && g.c.head) g.c.head.rotateX(Math.sin(this.time * 7.5) * 0.05 + Math.sin(this.time * 2.3) * 0.03);
+    }
+    // the camera frames whoever is talking, until the player moves
+    this.talkCam = speaking && !g.camReleased ? g : null;
     if (!g.done && near && this.state === 'playing') {
       const wall = performance.now() / 1000;
       if (g.line < 0 || wall >= g.nextAt) {
@@ -701,6 +713,7 @@ export class SeforimGame {
           this.onEvent({ type: 'say', text: null });
         } else {
           g.nextAt = wall + 3.6;
+          g.camReleased = false; // each new line brings the speaker back into view
           g.c.play(g.line === 0 ? 'emote-yes' : 'interact-right', 0.2, { once: true });
           this.onEvent({ type: 'say', name: DIALOGUE[L.id].name, text: lines[g.line], chapter: L.id, line: g.line });
           this.sfx.tone({ freq: 520 + g.line * 60, to: 600 + g.line * 60, dur: 0.07, type: 'triangle', gain: 0.05 });
@@ -2323,9 +2336,54 @@ export class SeforimGame {
     if (this.water.visible) this.water.position.y = -2.2 + Math.sin(this.time * 0.9) * 0.12;
   }
 
+  /** True while the player is pushing the hero somewhere (keys or joystick). */
+  movingInput() {
+    const k = this.input.keys;
+    return Math.abs(this.input.joyX) > 0.05 || Math.abs(this.input.joyY) > 0.05
+      || ['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].some((x) => k.has(x));
+  }
+
+  /** Dialogue shot: speaker and hero side by side, angled to show the speaker's face. */
+  updateTalkCamera(dt, g) {
+    const P = this.hero.group.position, G = g.c.group.position;
+    const V = THREE.Vector3;
+    const mid = new V((P.x + G.x) / 2, (P.y + G.y) / 2, (P.z + G.z) / 2);
+    const along = new V(G.x - P.x, 0, G.z - P.z);
+    const sep = Math.max(1, along.length());
+    along.normalize();
+    const side = new V(-along.z, 0, along.x);
+    if (side.dot(new V().subVectors(this.camera.position, mid)) < 0) side.negate(); // stay on the camera's side
+    const dist = Math.max(2.8, sep * 1.1);
+    const target = mid.clone().addScaledVector(side, dist).addScaledVector(along, -0.9); // a bit behind the hero
+    target.y = mid.y + 1.6;
+    const look = new V(mid.x + along.x * sep * 0.25, mid.y + 1.3, mid.z + along.z * sep * 0.25);
+    if (this.L?.occluders.length) {
+      const dir = target.clone().sub(look);
+      const full = dir.length();
+      this.ray = this.ray || new THREE.Raycaster();
+      this.ray.set(look, dir.normalize());
+      this.ray.far = full;
+      const hit = this.ray.intersectObjects(this.L.occluders, true)[0];
+      if (hit) target.copy(look).addScaledVector(dir, Math.max(1.8, hit.distance - 0.4));
+    }
+    const k = Math.min(1, 1 - Math.pow(0.02, dt));
+    this.camera.position.lerp(target, k);
+    this.lookPt = (this.lookPt || look.clone()).lerp(look, k);
+    this.camera.lookAt(this.lookPt);
+    // the normal orbit resumes from where this shot ends
+    this.camYaw = Math.atan2(this.camera.position.x - P.x, this.camera.position.z - P.z);
+    if (this.sunOffset) this.sun.position.set(P.x + this.sunOffset.x, P.y + this.sunOffset.y, P.z + this.sunOffset.z);
+    this.sun.target.position.copy(P);
+  }
+
   updateCamera(dt, snap = false, dist = this.camDist, pitch = this.camPitch) {
     const P = this.hero.group.position;
     const L = this.L;
+    const g = this.talkCam;
+    if (g && this.state === 'playing' && !snap) {
+      if (this.movingInput()) g.camReleased = true;
+      else return this.updateTalkCamera(dt, g);
+    }
     const cx = P.x + Math.sin(this.camYaw) * Math.cos(pitch) * dist;
     const cz = P.z + Math.cos(this.camYaw) * Math.cos(pitch) * dist;
     let cy = P.y + 1.4 + Math.sin(pitch) * dist;
@@ -2344,7 +2402,12 @@ export class SeforimGame {
     }
     if (snap) this.camera.position.copy(target);
     else this.camera.position.lerp(target, Math.min(1, 1 - Math.pow(0.0005, dt)));
-    this.camera.lookAt(P.x, P.y + 1.2, P.z);
+    // look at the hero; eased, so leaving a dialogue shot does not jump
+    const lk = this._lk || (this._lk = new THREE.Vector3());
+    lk.set(P.x, P.y + 1.2, P.z);
+    if (snap || !this.lookPt) this.lookPt = lk.clone();
+    else this.lookPt.lerp(lk, Math.min(1, 1 - Math.pow(0.0005, dt)));
+    this.camera.lookAt(this.lookPt);
     // a small kick on pickups
     if (this.shake > 0) {
       this.shake = Math.max(0, this.shake - dt);

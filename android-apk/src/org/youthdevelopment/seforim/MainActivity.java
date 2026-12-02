@@ -1,6 +1,7 @@
 package org.youthdevelopment.seforim;
 
 import android.app.Activity;
+import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
 import android.view.View;
@@ -55,7 +56,18 @@ public class MainActivity extends Activity {
 
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-                return !HOST.equals(request.getUrl().getHost());
+                Uri url = request.getUrl();
+                if (HOST.equals(url.getHost())) return false;
+                // links out of the game (e.g. a sefer on HebrewBooks) open in the phone's browser
+                String scheme = url.getScheme();
+                if ("https".equals(scheme) || "http".equals(scheme)) {
+                    try {
+                        startActivity(new Intent(Intent.ACTION_VIEW, url));
+                    } catch (Exception ignored) {
+                        // no browser installed: stay in the game
+                    }
+                }
+                return true;
             }
         });
         web.setBackgroundColor(0xFFFBFAF7);

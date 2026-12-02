@@ -315,6 +315,7 @@ export const TOASTS = {
   loaded: { he: 'כרך {v} עלה לרכבת! 🚂', en: 'Volume {n} is on the train! 🚂' },
   hurry: { he: 'הרכבת עומדת לצאת – מהרו! ⏱', en: 'The train is about to leave – hurry! ⏱' },
   trainWaits: { he: 'הרכבת מחכה לכם – אפשר להמשיך 🙂', en: 'The train will wait for you – keep going 🙂' },
+  readingCorner: { he: 'בספרייה יש פינת קריאה של ספרי אדמו"ר הזקן – חפשו את הסטנדר המואר 📖', en: 'There is a reading corner with the Alter Rebbe\'s books – look for the glowing lectern 📖' },
   bonusGo: { he: 'בהצלחה! 3 ספרי בונוס מחכים בראש המגדלים 🧗', en: 'Good luck! 3 bonus books wait on top of the towers 🧗' },
   takeHelm: { he: 'עכשיו להגה! נווטו לאמריקה והתחמקו מהקרחונים ⛵', en: 'Now take the wheel! Steer to America and dodge the icebergs ⛵' },
   iceberg: { he: 'אוי, קרחון! היזהרו 🧊', en: 'Oops, an iceberg! Careful 🧊' },
@@ -410,6 +411,35 @@ export const POWERS = [
   { id: 'doubleJump', after: 'lubavitch', icon: '🦘', name: { he: 'קפיצה כפולה', en: 'Double jump' }, text: { he: 'לחצו קפיצה שוב באוויר!', en: 'Press jump again in the air!' } },
   { id: 'runner', after: 'otwock', icon: '👟', name: { he: 'נעלי ריצה', en: 'Running shoes' }, text: { he: 'עכשיו אתם רצים מהר יותר.', en: 'Now you run faster.' } },
 ];
+
+// Reading corner in the 770 library: the Alter Rebbe's books, with a link to learn from one.
+// Links open outside the game (in the browser). More books: add entries with their url.
+export const READING_CORNER = {
+  he: {
+    title: 'פינת הקריאה – ספרי אדמו"ר הזקן',
+    intro: 'אדמו"ר הזקן, רבי שניאור זלמן מליאדי, הוא מייסד חסידות חב"ד. הוא כתב את ספר התניא ואת השולחן ערוך של הרב, ואמר מאמרי חסידות רבים. הספרים האלה הם חלק מהספרייה ששמרנו עליה.',
+    learn: '📖 ללמוד מהספר',
+    note: 'הספר נפתח בדפדפן, באתר HebrewBooks.',
+    back: 'חזרה לספרייה',
+    books: [
+      { title: 'מאמרי אדמו"ר הזקן – הקצרים', desc: 'מאמרי חסידות קצרים שאמר אדמו"ר הזקן. הוצאת קה"ת, ברוקלין.', url: 'https://hebrewbooks.org/33086' },
+    ],
+    shelf: ['תניא', 'שולחן ערוך הרב', 'תורה אור', 'לקוטי תורה'],
+    shelfLabel: 'עוד ספרי אדמו"ר הזקן בארון:',
+  },
+  en: {
+    title: 'Reading corner – the Alter Rebbe\'s books',
+    intro: 'The Alter Rebbe, Rabbi Schneur Zalman of Liadi, founded Chabad Chassidus. He wrote the Tanya and the Shulchan Aruch HaRav, and taught many Chassidic discourses. These books are part of the library we kept safe.',
+    learn: '📖 Learn from the book',
+    note: 'The book opens in the browser, on HebrewBooks.',
+    back: 'Back to the library',
+    books: [
+      { title: 'Maamarei Admur HaZaken – HaKetzarim', desc: 'Short Chassidic discourses of the Alter Rebbe. Kehot, Brooklyn.', url: 'https://hebrewbooks.org/33086' },
+    ],
+    shelf: ['Tanya', 'Shulchan Aruch HaRav', 'Torah Or', 'Likkutei Torah'],
+    shelfLabel: 'More of the Alter Rebbe\'s books in the case:',
+  },
+};
 
 // About / credits (free game; voices need attribution on the ElevenLabs free plan)
 export const ABOUT_UI = {

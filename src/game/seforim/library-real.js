@@ -370,3 +370,103 @@ export function buildFloor(kit, w, d) {
   m.receiveShadow = true;
   return m;
 }
+
+/** Sign board with gold lettering (canvas texture). */
+function signTexture(text) {
+  const c = document.createElement('canvas');
+  c.width = 1024; c.height = 192;
+  const g = c.getContext('2d');
+  g.fillStyle = '#2b1709'; g.fillRect(0, 0, 1024, 192);
+  g.strokeStyle = '#c9a23a'; g.lineWidth = 8; g.strokeRect(10, 10, 1004, 172);
+  g.fillStyle = '#e8c35a';
+  g.font = '900 64px "Frank Ruhl Libre", serif';
+  g.textAlign = 'center'; g.textBaseline = 'middle'; g.direction = 'rtl';
+  g.fillText(text, 512, 100, 960);
+  return tex(c, { srgb: true });
+}
+
+/**
+ * Reading corner: a lectern with an open sefer facing the reader (+z), a glass-front case of
+ * the Alter Rebbe's books against the wall behind it (-z), a sign above and a warm lamp.
+ * Returns { group, readerSpot } (readerSpot: where the hero stands to read, local coords).
+ */
+export function buildReadingCorner(kit, signText) {
+  const g = new THREE.Group();
+  const woodG = [];
+  // the case: 1.3 m wide, 1.5 m tall, shallow, against the wall
+  woodG.push(box(1.3, 0.08, 0.36, 0, 0.04, -0.3), box(1.3, 0.05, 0.36, 0, 1.5, -0.3), box(0.05, 1.5, 0.36, -0.63, 0.75, -0.3),
+    box(0.05, 1.5, 0.36, 0.63, 0.75, -0.3), box(1.3, 1.5, 0.03, 0, 0.75, -0.47), box(1.2, 0.03, 0.32, 0, 0.55, -0.3), box(1.2, 0.03, 0.32, 0, 1.02, -0.3));
+  // the lectern (shtender): base, post and a slanted top
+  woodG.push(box(0.5, 0.05, 0.4, 0, 0.025, 0.45), box(0.08, 0.95, 0.08, 0, 0.5, 0.45));
+  const wood = new THREE.Mesh(mergeGeometries(woodG), kit.wood);
+  wood.castShadow = wood.receiveShadow = true;
+  g.add(wood);
+  woodG.forEach((x) => x.dispose());
+  const top = new THREE.Mesh(box(0.62, 0.03, 0.46, 0, 0, 0), kit.wood);
+  top.position.set(0, 1.02, 0.47);
+  top.rotation.x = 0.5; // slanted towards the reader
+  top.castShadow = true;
+  g.add(top);
+  // open sefer on the lectern
+  const open = new THREE.Group();
+  const cover = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.012, 0.3), kit.cover(0));
+  open.add(cover);
+  for (const side of [-1, 1]) {
+    const pg = new THREE.PlaneGeometry(0.2, 0.28, 8, 1);
+    const p = pg.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i) + 0.1;
+      p.setZ(i, Math.sin((x / 0.2) * Math.PI) * 0.012 + x * 0.05);
+      p.setX(i, x * side);
+    }
+    pg.computeVertexNormals();
+    const m = new THREE.Mesh(pg, kit.page);
+    m.rotation.x = -Math.PI / 2;
+    m.position.y = 0.012;
+    open.add(m);
+  }
+  open.position.set(0, 1.04, 0.47);
+  open.rotation.x = 0.5;
+  g.add(open);
+  // books in the case (two shelves), gold-ruled leather spines facing out
+  const gold = new THREE.MeshStandardMaterial({ color: 0xc9a23a, metalness: 1, roughness: 0.3 });
+  for (const [y0, n] of [[0.085, 9], [0.585, 8], [1.05, 7]]) {
+    let x = -0.56;
+    for (let i = 0; i < n && x < 0.56; i++) {
+      const w = 0.07 + ((i * 37) % 5) * 0.008, h = 0.3 + ((i * 53) % 4) * 0.03;
+      const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.24), kit.cover(i % 3 === 0 ? 0 : i % 3 === 1 ? 4 : 2));
+      b.position.set(x + w / 2, y0 + h / 2, -0.32);
+      g.add(b);
+      for (const yy of [0.06, h - 0.06]) {
+        const band = new THREE.Mesh(new THREE.BoxGeometry(w * 0.8, 0.012, 0.005), gold);
+        band.position.set(x + w / 2, y0 + yy, -0.198);
+        g.add(band);
+      }
+      x += w + 0.008;
+    }
+  }
+  // glass front
+  const glass = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 1.4), new THREE.MeshPhysicalMaterial({ color: 0xffffff, transparent: true, opacity: 0.12, roughness: 0.05, metalness: 0, envMapIntensity: 1.5 }));
+  glass.position.set(0, 0.8, -0.115);
+  g.add(glass);
+  // sign above the case
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.26), new THREE.MeshStandardMaterial({ map: signTexture(signText), roughness: 0.6 }));
+  sign.position.set(0, 2.02, -0.44);
+  g.add(sign);
+  // warm lamp over the lectern and a soft golden glow, so children notice the corner
+  const lamp = new THREE.PointLight(0xffd08a, 2.4, 4.5, 1.6);
+  lamp.position.set(0, 1.9, 0.6);
+  g.add(lamp);
+  // a small brass reading lamp on a bracket above the lectern; its bulb pulses softly
+  const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.5, 8), kit.brass);
+  arm.rotation.x = Math.PI / 2;
+  arm.position.set(0, 1.86, -0.2);
+  const shade = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.12, 0.1, 20, 1, true), kit.shade);
+  shade.position.set(0, 1.82, 0.06);
+  g.add(arm, shade);
+  const glow = new THREE.Mesh(new THREE.SphereGeometry(0.035, 12, 8), new THREE.MeshBasicMaterial({ color: 0xfff1c8, transparent: true, opacity: 0.9 }));
+  glow.position.set(0, 1.79, 0.06);
+  g.add(glow);
+  g.traverse((o) => { if (o.isMesh && o !== glass && o !== glow) { o.castShadow = true; o.receiveShadow = true; } });
+  return { group: g, glow, readerSpot: new THREE.Vector3(0, 0, 1.25) };
+}

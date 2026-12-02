@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { BookOpen, Home, Maximize2, Pause, Play, Volume2, VolumeX, Star, Lock, RotateCcw, RotateCw, Languages } from 'lucide-react';
 import { SeforimGame } from '@/game/seforim/SeforimGame';
-import { UI, CHAPTERS, QUIZ, SHOP_BOOKS, SHOP_TIPS, INTRO_SCENES, INTRO_UI, TOASTS, CLUES, CLUE_UI, RHYTHM_UI, HEROES, POWERS, EXTRA_UI, STORE_UI, FUNNEL_UI, BONUS_UI, ABOUT_UI, toSpoken } from '@/game/seforim/content';
+import { UI, CHAPTERS, QUIZ, SHOP_BOOKS, SHOP_TIPS, INTRO_SCENES, INTRO_UI, TOASTS, CLUES, CLUE_UI, RHYTHM_UI, HEROES, POWERS, EXTRA_UI, STORE_UI, FUNNEL_UI, BONUS_UI, ABOUT_UI, READING_CORNER, toSpoken } from '@/game/seforim/content';
 import { STORE, decodeCode, loadLicense, saveLicense } from '@/game/seforim/license';
 import Joystick from '@/components/game/Joystick';
 import { STYLE_UI } from '@/game/seforim/styles';
@@ -113,6 +113,7 @@ export default function SeforimJourney({ appMode = false, fullAccess = false }) 
   const [hud, setHud] = useState({ state: 'loading', objectives: [] });
   const [fact, setFact] = useState(null);
   const [toast, setToast] = useState(null);
+  const [corner, setCorner] = useState(false); // the Alter Rebbe's reading corner card
   const [say, setSay] = useState(null);
   const [banner, setBanner] = useState(null);
   const bannerTimer = useRef(null);
@@ -181,6 +182,7 @@ export default function SeforimJourney({ appMode = false, fullAccess = false }) 
             return next;
           });
         }
+        if (e.type === 'corner') setCorner(true);
         if (e.type === 'toast') {
           setToast({ ...e, id: Date.now() });
           clearTimeout(toastTimer.current);
@@ -297,6 +299,7 @@ export default function SeforimJourney({ appMode = false, fullAccess = false }) 
     const ch = CHAPTERS[index];
     setResult(null);
     setFact(null);
+    setCorner(false);
     if (index > 0 && !licensed) { setScreen('store'); return; }
     if (ch.id === 'home') { setScreen('shop'); return; }
     if (ch.id === 'celebration' && !quizDone) { setScreen('quiz'); return; }
@@ -681,6 +684,25 @@ export default function SeforimJourney({ appMode = false, fullAccess = false }) 
                 <button onClick={() => speak(`${chapter.title[lang]}. ${chapter.story[lang]} ${chapter.goal[lang]}`, lang)} className="text-sm underline text-muted-foreground">🔊 {t.listen}</button>
                 <BigButton onClick={() => gameRef.current?.start()}>{t.start}</BigButton>
                 <button onClick={() => setScreen('map')} className="text-sm text-muted-foreground flex items-center gap-1 mx-auto"><Home className="w-4 h-4" /> {t.backToMap}</button>
+              </Card>
+            );
+          } else if (inGame && st === 'reading' && corner) {
+            const rc = READING_CORNER[lang];
+            content = (
+              <Card>
+                <div className="text-4xl">📖</div>
+                <h2 className="text-xl font-extrabold">{rc.title}</h2>
+                <p className="text-sm leading-relaxed">{rc.intro}</p>
+                {rc.books.map((b) => (
+                  <div key={b.url} className="rounded-2xl bg-amber-50 dark:bg-amber-950 border border-amber-300 p-3 space-y-2">
+                    <div className="font-extrabold">{b.title}</div>
+                    <div className="text-xs text-muted-foreground">{b.desc}</div>
+                    <a href={b.url} target="_blank" rel="noopener noreferrer" className="block rounded-xl bg-gradient-to-b from-amber-400 to-orange-500 text-amber-950 font-extrabold py-2.5 shadow">{rc.learn}</a>
+                    <div className="text-[11px] text-muted-foreground">{rc.note}</div>
+                  </div>
+                ))}
+                <div className="text-xs"><span className="font-bold">{rc.shelfLabel}</span> {rc.shelf.join(' · ')}</div>
+                <BigButton onClick={() => { setCorner(false); gameRef.current?.start(); }} color="from-emerald-400 to-teal-500">{rc.back}</BigButton>
               </Card>
             );
           } else if (inGame && st === 'reading' && fact?.type === 'clues') {

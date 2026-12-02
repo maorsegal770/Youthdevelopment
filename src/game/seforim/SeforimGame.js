@@ -18,14 +18,14 @@ import { generateSoloNavMesh } from '@recast-navigation/generators';
 import { ParticleSystem } from '../particles';
 import { Sfx } from '../sfx';
 import { Music } from './music';
-import { DIALOGUE } from './content';
+import { DIALOGUE, READING_CORNER } from './content';
 import { STYLES } from './styles';
 import {
   buildTerrain, buildBook, buildGlow, buildStar, buildCamera,
   buildHouse, build770, buildBookshelf, buildTrain, buildShipHull, buildTree,
 } from './world';
 import { buildIntroSets, setIntroScene, updateCinematic } from './intro';
-import { makeLibraryKit, buildBookcases, buildStudyTable, buildFloor } from './library-real';
+import { makeLibraryKit, buildBookcases, buildStudyTable, buildFloor, buildReadingCorner } from './library-real';
 import { loadPeople, peopleReady, createLearner, RealCharacter } from './people';
 import { Character, CHARACTER_MODELS, LOOKS, isLoaded, loadModel, preloadModels, prop } from './characters';
 
@@ -1400,6 +1400,7 @@ export class SeforimGame {
         return o.length === 2 && o[0][0] === -o[1][0] && o[0][1] === -o[1][1];
       })
       .sort((a, b) => a.d - b.d);
+    this.addReadingCorner(kit, straight[3], cc, open, S, T); // only in a corridor of its own
     straight.slice(0, 3).forEach((k, i) => {
       const p = cc(k.c, k.r);
       const alongX = open(k.c, k.r)[0][1] === 0;
@@ -1426,6 +1427,40 @@ export class SeforimGame {
         });
       }
     });
+  }
+
+  /** The Alter Rebbe's reading corner, against one wall of a straight corridor. */
+  addReadingCorner(kit, k, cc, open, S, T) {
+    const L = this.L;
+    if (!k) return;
+    const p = cc(k.c, k.r);
+    const alongX = open(k.c, k.r)[0][1] === 0;
+    const rotY = alongX ? 0 : Math.PI / 2;
+    const { group, glow, readerSpot } = buildReadingCorner(kit, READING_CORNER[L.lang === 'en' ? 'en' : 'he'].title);
+    const off = -(S - T) / 2 + 0.5;
+    const c = Math.cos(rotY), s = Math.sin(rotY);
+    const wx = p.x + off * s, wz = p.z + off * c;
+    group.position.set(wx, 0, wz);
+    group.rotation.y = rotY;
+    this.add(group);
+    this.staticBox(wx + 0.05 * s, 0.75, wz + 0.05 * c, 0.68, 0.75, 0.62, { rotY, occlude: false });
+    const spot = readerSpot.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), rotY).add(group.position);
+    L.corner = { x: spot.x, z: spot.z, inside: false, glow, cell: k };
+  }
+
+  /** Reading corner: stepping up to the lectern opens the reading card (once per visit). */
+  updateReadingCorner() {
+    const L = this.L;
+    const k = L?.corner;
+    if (!k || L.phase !== 'maze') return;
+    k.glow.material.opacity = 0.75 + Math.sin(this.time * 3) * 0.2;
+    const P = this.hero.group.position;
+    const d = Math.hypot(P.x - k.x, P.z - k.z);
+    if (!k.inside && d < 1.3) {
+      k.inside = true;
+      this.setState('reading');
+      this.onEvent({ type: 'corner' });
+    } else if (k.inside && d > 2.6) k.inside = false;
   }
 
   addLandmark(kind, x, z, rotY) {
@@ -1531,6 +1566,7 @@ export class SeforimGame {
       this.bloom.threshold = 0.95; // only the lamps glow, not white shirts and pages
       this.bloom.strength = 0.5;
     }
+    if (L.corner) setTimeout(() => { if (this.L === L && this.state === 'playing' && !L.corner.inside) this.onEvent({ type: 'toast', key: 'readingCorner' }); }, 6500);
     L.objectives = [
       { key: 'camera', have: 0, need: 1 },
       { key: 'returned', have: 0, need: L.clues.length, icons: L.clues, found: L.clues.map(() => false) },
@@ -2112,6 +2148,7 @@ export class SeforimGame {
     this.updateItems();
     this.updateCrates();
     this.updateZones();
+    this.updateReadingCorner();
     this.updateNpcs(dt);
     this.updateArrow();
     if (L.snow) {

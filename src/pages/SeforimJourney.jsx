@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { BookOpen, Home, Maximize2, Pause, Play, Volume2, VolumeX, Star, Lock, RotateCcw, RotateCw, Languages } from 'lucide-react';
 import { SeforimGame } from '@/game/seforim/SeforimGame';
-import { UI, CHAPTERS, QUIZ, SHOP_BOOKS, SHOP_TIPS, INTRO_SCENES, INTRO_UI, TOASTS, CLUES, CLUE_UI, RHYTHM_UI, HEROES, POWERS, EXTRA_UI, STORE_UI, FUNNEL_UI, toSpoken } from '@/game/seforim/content';
+import { UI, CHAPTERS, QUIZ, SHOP_BOOKS, SHOP_TIPS, INTRO_SCENES, INTRO_UI, TOASTS, CLUES, CLUE_UI, RHYTHM_UI, HEROES, POWERS, EXTRA_UI, STORE_UI, FUNNEL_UI, BONUS_UI, toSpoken } from '@/game/seforim/content';
 import { STORE, decodeCode, loadLicense, saveLicense } from '@/game/seforim/license';
 import Joystick from '@/components/game/Joystick';
 import { STYLE_UI } from '@/game/seforim/styles';
@@ -26,6 +26,7 @@ const OBJECTIVE_LABELS = {
   voyage: { he: 'הדרך לאמריקה (%)', en: 'Way to America (%)' },
   hits: { he: 'פגיעות בקרחונים', en: 'Iceberg bumps' },
   door: { he: 'היכנסו ל-770', en: 'Go into 770' },
+  bonus: { he: 'ספרי מגדל (בונוס)', en: 'Tower books (bonus)' },
   joinDance: { he: 'היכנסו למעגל הריקודים', en: 'Join the dancing circle' },
   days: { he: 'ימי שמחה', en: 'Days of joy' },
 };
@@ -189,6 +190,7 @@ export default function SeforimJourney({ appMode = false, fullAccess = false }) 
     game.setCharacter(initial.hero);
     game.powers = powersFor(initial.stars || {});
     game.styleName = ART_STYLE;
+    game.bonusTowers = TEST_BUILD;
     game.init()
       .then(() => game.loadChapter('lubavitch', { lang: initial.lang }))
       .catch((e) => { console.error(e); setError(e?.code === 'webgl' ? 'webgl' : e?.message || String(e)); });
@@ -655,7 +657,7 @@ export default function SeforimJourney({ appMode = false, fullAccess = false }) 
                 <div className="text-sm text-muted-foreground">{t.chapter} {chapterIndex + 1}</div>
                 <h2 className="text-3xl font-extrabold">{chapter.title[lang]}</h2>
                 <p className="text-lg leading-relaxed">{chapter.story[lang]}</p>
-                <div className="rounded-xl bg-amber-100 dark:bg-amber-950 text-amber-900 dark:text-amber-200 font-bold py-2">🎯 {chapter.goal[lang]}</div>
+                <div className="rounded-xl bg-amber-100 dark:bg-amber-950 text-amber-900 dark:text-amber-200 font-bold py-2">🎯 {(TEST_BUILD && chapter.goalBonus ? chapter.goalBonus : chapter.goal)[lang]}</div>
                 <button onClick={() => speak(`${chapter.title[lang]}. ${chapter.story[lang]} ${chapter.goal[lang]}`, lang)} className="text-sm underline text-muted-foreground">🔊 {t.listen}</button>
                 <BigButton onClick={() => gameRef.current?.start()}>{t.start}</BigButton>
                 <button onClick={() => setScreen('map')} className="text-sm text-muted-foreground flex items-center gap-1 mx-auto"><Home className="w-4 h-4" /> {t.backToMap}</button>
@@ -719,6 +721,20 @@ export default function SeforimJourney({ appMode = false, fullAccess = false }) 
                     <p className="font-bold">{lang === 'he' ? `הצלתם ${result.saved} ארגזים!` : `You saved ${result.saved} crates!`}</p>
                     <p className="text-sm text-muted-foreground">{CHAPTERS[2].facts[2][lang]}</p>
                   </div>
+                )}
+                {result.bonus?.missedFacts?.length > 0 && (
+                  <div className="rounded-2xl bg-amber-50 text-start p-3 space-y-1.5">
+                    <div className="text-sm font-extrabold text-amber-800">💡 {BONUS_UI[lang].missedTitle}</div>
+                    {result.bonus.missedFacts.map((i) => (
+                      <p key={i} className="text-sm leading-snug">{CHAPTERS.find((c) => c.id === result.chapter).facts[i][lang]}</p>
+                    ))}
+                  </div>
+                )}
+                {result.bonus && result.bonus.need > 0 && result.bonus.have >= result.bonus.need && (
+                  <p className="font-extrabold text-emerald-700">{BONUS_UI[lang].bonusDone}</p>
+                )}
+                {result.bonus?.canResume && (
+                  <button onClick={() => gameRef.current?.resumeBonus()} className="w-full rounded-2xl border-2 border-amber-600 text-amber-800 font-bold text-lg py-2.5 hover:bg-amber-50">{BONUS_UI[lang].climb} ({result.bonus.have}/{result.bonus.need})</button>
                 )}
                 {hud.score > 0 && <p className="text-2xl font-black text-amber-600 tabular-nums">⭐ <bdi>{hud.score.toLocaleString()}</bdi></p>}
                 <button onClick={() => share(result.stars)} className="w-full rounded-2xl border-2 border-indigo-500 text-indigo-700 dark:text-indigo-300 font-bold text-lg py-2.5 hover:bg-indigo-50 dark:hover:bg-indigo-950">📤 {FUNNEL_UI[lang].share}</button>

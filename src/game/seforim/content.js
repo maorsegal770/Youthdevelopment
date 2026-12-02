@@ -120,6 +120,7 @@ export const CHAPTERS = [
       en: 'Since the days of the first Rebbes, Chabad collected books and manuscripts. Walk around the town and gather the Rebbes\' books – some are waiting on top of the crate towers! Jump from crate to crate, or ride the lift.',
     },
     goal: { he: 'אספו 6 ספרים (3 מהם בראש המגדלים)', en: 'Collect 6 books (3 are on top of the towers)' },
+    goalBonus: { he: 'אספו 3 ספרים. ספרי המגדלים הם בונוס – למי שרוצה לטפס!', en: 'Collect 3 books. The tower books are a bonus – for anyone who wants to climb!' },
     facts: [
       { he: 'עוד מימי הרביים הראשונים של חב"ד היה קיים אוסף ספרים וכתבי יד.', en: 'Since the time of the first Chabad Rebbes there was a collection of books and manuscripts.' },
       { he: 'לאדמו"ר הזקן היה אוסף של כ-100 ספרים – כמות גדולה מאוד ברוסיה של אותם ימים.', en: 'The Alter Rebbe had about 100 books – a very large number in Russia in those days.' },
@@ -314,6 +315,7 @@ export const TOASTS = {
   loaded: { he: 'כרך {v} עלה לרכבת! 🚂', en: 'Volume {n} is on the train! 🚂' },
   hurry: { he: 'הרכבת עומדת לצאת – מהרו! ⏱', en: 'The train is about to leave – hurry! ⏱' },
   trainWaits: { he: 'הרכבת מחכה לכם – אפשר להמשיך 🙂', en: 'The train will wait for you – keep going 🙂' },
+  bonusGo: { he: 'בהצלחה! 3 ספרי בונוס מחכים בראש המגדלים 🧗', en: 'Good luck! 3 bonus books wait on top of the towers 🧗' },
   takeHelm: { he: 'עכשיו להגה! נווטו לאמריקה והתחמקו מהקרחונים ⛵', en: 'Now take the wheel! Steer to America and dodge the icebergs ⛵' },
   iceberg: { he: 'אוי, קרחון! היזהרו 🧊', en: 'Oops, an iceberg! Careful 🧊' },
 };
@@ -498,3 +500,8 @@ export const SPOKEN = {
   en: [['770', 'seven-seventy'], ['1985', 'nineteen eighty-five'], ['1987', 'nineteen eighty-seven']],
 };
 export const toSpoken = (text, lang) => (SPOKEN[lang] || []).reduce((t, [a, b]) => t.split(a).join(b), text);
+
+export const BONUS_UI = {
+  he: { missedTitle: 'עובדות שהיו במגדלים', climb: '🧗 לטפס על המגדלים (בונוס)', bonusDone: 'כל ספרי הבונוס אצלכם! ⭐⭐⭐', bonus: 'בונוס' },
+  en: { missedTitle: 'Facts that were up on the towers', climb: '🧗 Climb the towers (bonus)', bonusDone: 'You have every bonus book! ⭐⭐⭐', bonus: 'Bonus' },
+};

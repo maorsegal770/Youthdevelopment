@@ -127,6 +127,7 @@ export class SeforimGame {
     this.L = null;
     this.characterKind = 'boy';
     this.powers = {};
+    this.bonusTowers = false; // true: books on the crate towers are an optional bonus (test build first)
     this.hudTimer = 0;
   }
 
@@ -764,9 +765,12 @@ export class SeforimGame {
     this.buildNav();
     L.spawn = this.navPoint(0, 0);
     const books = [];
+    L.towerFacts = [];
     L.highBooks.forEach((p, i) => {
       books.push(p);
-      this.addItem('book', p, { factIndex: i * 2 + 1, colorIndex: i * 2 + 1, height: 1.0 });
+      const it = this.addItem('book', p, { factIndex: i * 2 + 1, colorIndex: i * 2 + 1, height: 1.0 });
+      it.bonus = this.bonusTowers;
+      L.towerFacts.push(i * 2 + 1);
     });
     // the hook: a glowing book 5 m in front of the hero, so the first reward comes in seconds
     const first = this.navPoint(L.spawn.x - 1.6, L.spawn.z + 5);
@@ -782,8 +786,21 @@ export class SeforimGame {
       const p = this.pickPoint({ minFromSpawn: 4, spacing: 0, maxR: 40 });
       if (p) this.addNpc(p, { look: ['villager', 'villagerW', 'villagerW2'][i % 3] });
     }
-    L.objectives = [{ key: 'books', have: 0, need: books.length }];
-    L.isDone = () => L.objectives[0].have >= L.objectives[0].need;
+    if (this.bonusTowers) {
+      // required: the ground books; optional: the tower books (a second finish after "keep climbing")
+      L.bonusMode = true;
+      L.objectives = [
+        { key: 'books', have: 0, need: books.length - L.highBooks.length },
+        { key: 'bonus', have: 0, need: L.highBooks.length },
+      ];
+      L.isDone = () => {
+        const [main, bonus] = L.objectives;
+        return L.bonusPhase ? bonus.have >= bonus.need : main.have >= main.need;
+      };
+    } else {
+      L.objectives = [{ key: 'books', have: 0, need: books.length }];
+      L.isDone = () => L.objectives[0].have >= L.objectives[0].need;
+    }
   }
 
   /** A column of stacked crates from the ground (y0) up to the absolute height topY. */
@@ -1620,6 +1637,7 @@ export class SeforimGame {
   /** Facts appear as a banner while play continues; `blocking` pauses (used between rhythm rounds). */
   showFact(index, { blocking = false } = {}) {
     if (index === null || index === undefined) return;
+    (this.L.seen ||= new Set()).add(index);
     if (blocking) this.setState('reading');
     this.onEvent({ type: 'fact', chapter: this.L.id, index, blocking });
   }
@@ -1658,11 +1676,29 @@ export class SeforimGame {
       const par = PAR_TIME[L.id] || 200;
       stars = L.time < par ? 3 : L.time < par * 1.7 ? 2 : 1;
     }
+    let bonus = null;
+    if (L.bonusMode) {
+      const b = L.objectives.find((o) => o.key === 'bonus');
+      if (L.bonusPhase && b.have >= b.need) stars = 3; // every tower book collected: top rating
+      else if (L.firstStars) stars = Math.max(stars, L.firstStars);
+      if (!L.bonusPhase) L.firstStars = stars;
+      const missed = (L.towerFacts || []).filter((i) => !L.seen?.has(i));
+      bonus = { have: b.have, need: b.need, missedFacts: missed, canResume: !L.bonusPhase && b.have < b.need };
+    }
     this.sfx.win();
     this.hero.play('emote-yes', 0.2);
     this.burst(this.hero.group.position, 160, 0xffd54a);
     this.setState('complete');
-    this.onEvent({ type: 'complete', chapter: L.id, stars, saved: L.saved, lost: L.lost });
+    this.onEvent({ type: 'complete', chapter: L.id, stars, saved: L.saved, lost: L.lost, bonus });
+  }
+
+  /** After the chapter is complete: go back and try for the optional tower books. */
+  resumeBonus() {
+    const L = this.L;
+    if (this.state !== 'complete' || !L?.bonusMode) return;
+    L.bonusPhase = true;
+    this.setState('playing');
+    this.onEvent({ type: 'toast', key: 'bonusGo' });
   }
 
   burst(p, count = 80, color = 0xffd54a) {
@@ -1939,6 +1975,11 @@ export class SeforimGame {
           if (obj?.found) obj.found[it.clue] = true;
         }
         this.updateCarryVisual();
+      } else if (it.bonus) {
+        const obj = L.objectives.find((o) => o.key === 'bonus');
+        obj.have += 1;
+        L.score = (L.score || 0) + 200;
+        this.onEvent({ type: 'pop', text: '+200 ⭐', combo: 1 });
       } else {
         const obj = L.objectives.find((o) => o.key === 'books' || o.key === 'stars');
         obj.have += 1;
@@ -2086,6 +2127,7 @@ export class SeforimGame {
       let best = Infinity;
       for (const it of L.items) {
         if (!it.alive || it.hidden || it.noArrow) continue;
+        if (it.bonus && !L.bonusPhase) continue;
         if (L.phase === 'street') continue;
         const d = it.mesh.position.distanceTo(P);
         if (d < best) { best = d; target = it.mesh.position; }

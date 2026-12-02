@@ -359,7 +359,7 @@ export const DIALOGUE = {
     lines: [
       { he: 'שלום! ברוכים הבאים לליובאוויטש 👋', en: 'Shalom! Welcome to Lubavitch 👋' },
       { he: 'הרוח פיזרה את הספרים של הרביים בכל העיירה.', en: 'The wind scattered the Rebbes\' books all over town.' },
-      { he: 'שלושה מהם נחתו על מגדלי הארגזים – תצטרכו לקפוץ!', en: 'Three of them landed on the crate towers – you\'ll have to jump!' },
+      { he: 'ועוד שלושה נחתו על מגדלי הארגזים – מי שרוצה, יכול לטפס ולקפוץ!', en: 'Three more landed on the crate towers – climb and jump for them, if you like!' },
     ],
   },
   otwock: {
@@ -410,6 +410,32 @@ export const POWERS = [
   { id: 'doubleJump', after: 'lubavitch', icon: '🦘', name: { he: 'קפיצה כפולה', en: 'Double jump' }, text: { he: 'לחצו קפיצה שוב באוויר!', en: 'Press jump again in the air!' } },
   { id: 'runner', after: 'otwock', icon: '👟', name: { he: 'נעלי ריצה', en: 'Running shoes' }, text: { he: 'עכשיו אתם רצים מהר יותר.', en: 'Now you run faster.' } },
 ];
+
+// About / credits (free game; voices need attribution on the ElevenLabs free plan)
+export const ABOUT_UI = {
+  he: {
+    title: 'אודות המשחק',
+    free: 'המשחק חינמי לכולם, לזכות ה\' טבת – דידן נצח. מבוסס על הערך "פרשת הספרים" בחב"דפדיה.',
+    credits: [
+      'קריינות וקולות הדמויות: ElevenLabs (elevenlabs.io)',
+      'דמויות האנשים: מבוססות על נתוני MakeHuman / MPFB2 (רישיון CC0)',
+      'מודלים תלת-ממדיים: Kenney ו-Quaternius (רישיון CC0)',
+      'גופנים: Heebo, Frank Ruhl Libre, Suez One, Amatic SC (רישיון SIL OFL)',
+      'מנועים: three.js, Jolt Physics, Recast Navigation, meshoptimizer, FastNoiseLite',
+    ],
+  },
+  en: {
+    title: 'About the game',
+    free: 'This game is free for everyone, in honour of 5 Teves – Didan Notzach. Based on the Chabadpedia article on the library case.',
+    credits: [
+      'Narration and character voices: ElevenLabs (elevenlabs.io)',
+      'People: built from MakeHuman / MPFB2 data (CC0)',
+      '3D models: Kenney and Quaternius (CC0)',
+      'Fonts: Heebo, Frank Ruhl Libre, Suez One, Amatic SC (SIL OFL)',
+      'Engines: three.js, Jolt Physics, Recast Navigation, meshoptimizer, FastNoiseLite',
+    ],
+  },
+};
 
 export const EXTRA_UI = {
   he: { album: 'אלבום הקלפים', cards: 'קלפים', locked: 'נעול', needStars: 'צריך {n} ⭐', newPower: 'כוח חדש!', powers: 'הכוחות שלי', back: 'חזרה' },

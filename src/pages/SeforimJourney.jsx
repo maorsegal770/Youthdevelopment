@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { BookOpen, Home, Maximize2, Pause, Play, Volume2, VolumeX, Star, Lock, RotateCcw, RotateCw, Languages } from 'lucide-react';
 import { SeforimGame } from '@/game/seforim/SeforimGame';
-import { UI, CHAPTERS, QUIZ, SHOP_BOOKS, SHOP_TIPS, INTRO_SCENES, INTRO_UI, TOASTS, CLUES, CLUE_UI, RHYTHM_UI, HEROES, POWERS, EXTRA_UI, STORE_UI, FUNNEL_UI, BONUS_UI, toSpoken } from '@/game/seforim/content';
+import { UI, CHAPTERS, QUIZ, SHOP_BOOKS, SHOP_TIPS, INTRO_SCENES, INTRO_UI, TOASTS, CLUES, CLUE_UI, RHYTHM_UI, HEROES, POWERS, EXTRA_UI, STORE_UI, FUNNEL_UI, BONUS_UI, ABOUT_UI, toSpoken } from '@/game/seforim/content';
 import { STORE, decodeCode, loadLicense, saveLicense } from '@/game/seforim/license';
 import Joystick from '@/components/game/Joystick';
 import { STYLE_UI } from '@/game/seforim/styles';
@@ -15,6 +15,8 @@ import '@fontsource/amatic-sc/latin-700.css';
 // Test build (VITE_TEST_BUILD=1): every chapter open, no licence needed, separate saved progress.
 const TEST_BUILD = import.meta.env.VITE_TEST_BUILD === '1';
 const STORE_KEY = TEST_BUILD ? 'seforim-journey-test' : 'seforim-journey-v1';
+// The game is free for everyone: no store, no licence codes; chapters open by playing.
+const FREE_GAME = true;
 const OBJECTIVE_LABELS = {
   books: { he: 'ספרים', en: 'Books' },
   crates: { he: 'ארגזים ברכבת', en: 'Crates on the train' },
@@ -122,7 +124,7 @@ export default function SeforimJourney({ appMode = false, fullAccess = false }) 
   const [error, setError] = useState(null);
   const [touch, setTouch] = useState(false);
   const [introIdx, setIntroIdx] = useState(-1);
-  const [license, setLicense] = useState(() => (fullAccess || TEST_BUILD ? { type: 'full' } : loadLicense()));
+  const [license, setLicense] = useState(() => (fullAccess || TEST_BUILD || FREE_GAME ? { type: 'full' } : loadLicense()));
   const licensed = !!license;
   const lang = progress.lang;
   const voiceOn = progress.voiceOn ?? true;
@@ -192,9 +194,10 @@ export default function SeforimJourney({ appMode = false, fullAccess = false }) 
     game.setCharacter(initial.hero);
     game.powers = powersFor(initial.stars || {});
     game.styleName = ART_STYLE;
-    game.bonusTowers = TEST_BUILD;
-    game.realLibrary = TEST_BUILD;
-    game.realPeople = TEST_BUILD;
+    // realistic people and library, tower books as a bonus: all chapters, every build
+    game.bonusTowers = true;
+    game.realLibrary = true;
+    game.realPeople = true;
     game.init()
       .then(() => game.loadChapter('lubavitch', { lang: initial.lang }))
       .catch((e) => { console.error(e); setError(e?.code === 'webgl' ? 'webgl' : e?.message || String(e)); });
@@ -615,6 +618,7 @@ export default function SeforimJourney({ appMode = false, fullAccess = false }) 
                 <div className="flex justify-center gap-4 flex-wrap">
                   <button className="text-sm font-semibold text-amber-700 dark:text-amber-400 underline" onClick={playIntro}>🎬 {INTRO_UI[lang].watchIntro}</button>
                   <button className="text-sm font-semibold text-indigo-700 dark:text-indigo-300 underline" onClick={() => setScreen('album')}>🃏 {EXTRA_UI[lang].album} ({(progress.cards || []).length})</button>
+                  <button className="text-sm font-semibold text-slate-600 dark:text-slate-300 underline" onClick={() => setScreen('about')}>ℹ️ {ABOUT_UI[lang].title}</button>
                   <button className="text-xs text-muted-foreground underline" onClick={() => { update({ unlocked: 1, stars: {}, quizDone: false, cards: [] }); if (gameRef.current) gameRef.current.powers = {}; }}>{t.restart}</button>
                 </div>
               </Card>
@@ -627,6 +631,18 @@ export default function SeforimJourney({ appMode = false, fullAccess = false }) 
                 onBack={() => setScreen('map')}
                 onActivated={(lic) => { setLicense(lic); setScreen('map'); }}
               />
+            );
+          } else if (screen === 'about') {
+            const ab = ABOUT_UI[lang];
+            content = (
+              <Card>
+                <h2 className="text-2xl font-extrabold">{ab.title}</h2>
+                <p className="text-sm">{ab.free}</p>
+                <ul className="text-xs text-start space-y-1.5 text-muted-foreground" dir={dir}>
+                  {ab.credits.map((c) => <li key={c}>• {c}</li>)}
+                </ul>
+                <BigButton onClick={() => setScreen('map')} color="from-emerald-400 to-teal-500">{t.backToMap}</BigButton>
+              </Card>
             );
           } else if (screen === 'album') {
             content = <Album lang={lang} cards={progress.cards || []} stars={progress.stars} onBack={() => setScreen('map')} />;
@@ -661,7 +677,7 @@ export default function SeforimJourney({ appMode = false, fullAccess = false }) 
                 <div className="text-sm text-muted-foreground">{t.chapter} {chapterIndex + 1}</div>
                 <h2 className="text-3xl font-extrabold">{chapter.title[lang]}</h2>
                 <p className="text-lg leading-relaxed">{chapter.story[lang]}</p>
-                <div className="rounded-xl bg-amber-100 dark:bg-amber-950 text-amber-900 dark:text-amber-200 font-bold py-2">🎯 {(TEST_BUILD && chapter.goalBonus ? chapter.goalBonus : chapter.goal)[lang]}</div>
+                <div className="rounded-xl bg-amber-100 dark:bg-amber-950 text-amber-900 dark:text-amber-200 font-bold py-2">🎯 {(chapter.goalBonus || chapter.goal)[lang]}</div>
                 <button onClick={() => speak(`${chapter.title[lang]}. ${chapter.story[lang]} ${chapter.goal[lang]}`, lang)} className="text-sm underline text-muted-foreground">🔊 {t.listen}</button>
                 <BigButton onClick={() => gameRef.current?.start()}>{t.start}</BigButton>
                 <button onClick={() => setScreen('map')} className="text-sm text-muted-foreground flex items-center gap-1 mx-auto"><Home className="w-4 h-4" /> {t.backToMap}</button>

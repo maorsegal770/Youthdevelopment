@@ -7,6 +7,7 @@ import Joystick from '@/components/game/Joystick';
 import { STYLE_UI } from '@/game/seforim/styles';
 import alterRebbeCover from '@/game/seforim/images/alter-rebbe-maamarim-cover.jpg?url';
 import { SEFER_PAGES, SEFER_FULL_URL } from '@/game/seforim/sefer-pages';
+import { track } from '@/game/seforim/analytics';
 import '@fontsource/frank-ruhl-libre/hebrew-900.css';
 import '@fontsource/frank-ruhl-libre/latin-900.css';
 import '@fontsource/suez-one/hebrew.css';
@@ -131,6 +132,10 @@ export default function SeforimJourney({ appMode = false, fullAccess = false }) 
   const [license, setLicense] = useState(() => (fullAccess || TEST_BUILD || FREE_GAME ? { type: 'full' } : loadLicense()));
   const licensed = !!license;
   const lang = progress.lang;
+  const langRef = useRef(lang);
+  langRef.current = lang;
+  // anonymous statistics: one 'session' each time the game is opened (off until configured)
+  useEffect(() => { track('session', { lang: langRef.current }); }, []);
   const voiceOn = progress.voiceOn ?? true;
   const t = UI[lang];
   const dir = lang === 'he' ? 'rtl' : 'ltr';
@@ -176,6 +181,7 @@ export default function SeforimJourney({ appMode = false, fullAccess = false }) 
         }
         if (e.type === 'complete') {
           setResult(e);
+          track('chapter_done', { chapter: e.chapter, stars: e.stars, lang: langRef.current });
           // finishing a chapter completes its page in the album
           const ch = CHAPTERS.find((c) => c.id === e.chapter);
           setProgress((p) => {
@@ -308,6 +314,7 @@ export default function SeforimJourney({ appMode = false, fullAccess = false }) 
     if (ch.id === 'home') { setScreen('shop'); return; }
     if (ch.id === 'celebration' && !quizDone) { setScreen('quiz'); return; }
     setScreen('game');
+    track('chapter_start', { chapter: ch.id, lang });
     try {
       await gameRef.current.loadChapter(ch.id, { lang });
     } catch (e) {
@@ -325,7 +332,7 @@ export default function SeforimJourney({ appMode = false, fullAccess = false }) 
     setHint(true);
     setTimeout(() => setHint(false), 7000);
     const g = gameRef.current;
-    if (g?.L?.id === 'lubavitch' && g.state === 'intro') g.start();
+    if (g?.L?.id === 'lubavitch' && g.state === 'intro') { track('chapter_start', { chapter: 'lubavitch', lang }); g.start(); }
     else openChapter(0).then(() => gameRef.current?.start());
   };
 

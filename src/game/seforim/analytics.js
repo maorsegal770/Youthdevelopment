@@ -1,0 +1,47 @@
+// Anonymous play statistics for the dashboard: how many people play, where they play and
+// how far they get. Nothing personal is sent: a random id made on this device, the platform,
+// the language, the version and the chapter. Off until a Supabase project is configured
+// (VITE_SEFORIM_STATS_URL + VITE_SEFORIM_STATS_KEY at build time); the game never waits for
+// it and never breaks if the network or the service is down.
+const URL = import.meta.env.VITE_SEFORIM_STATS_URL || '';
+const KEY = import.meta.env.VITE_SEFORIM_STATS_KEY || '';
+const VERSION = import.meta.env.VITE_SEFORIM_VERSION || 'dev';
+const ON = !!(URL && KEY) && import.meta.env.VITE_TEST_BUILD !== '1';
+
+function deviceId() {
+  try {
+    let id = localStorage.getItem('seforim-device');
+    if (!id) {
+      id = (crypto.randomUUID?.() || `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`);
+      localStorage.setItem('seforim-device', id);
+    }
+    return id;
+  } catch {
+    return 'no-storage';
+  }
+}
+
+function platform() {
+  const ua = navigator.userAgent || '';
+  if (location.hostname === 'appassets.androidplatform.net') return 'android-app';
+  const standalone = window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone;
+  if (/iPhone|iPad|iPod/.test(ua)) return standalone ? 'ios-app' : 'ios-web';
+  if (/Android/.test(ua)) return standalone ? 'android-pwa' : 'android-web';
+  return 'desktop-web';
+}
+
+/** Records one event: 'session' (game opened), 'chapter_start', 'chapter_done'. */
+export function track(event, { chapter = null, stars = null, lang = null } = {}) {
+  if (!ON) return;
+  const row = { device: deviceId(), platform: platform(), version: VERSION, event, chapter, stars, lang };
+  try {
+    fetch(`${URL}/rest/v1/plays`, {
+      method: 'POST',
+      keepalive: true,
+      headers: { apikey: KEY, Authorization: `Bearer ${KEY}`, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
+      body: JSON.stringify(row),
+    }).catch(() => {});
+  } catch {
+    /* statistics must never affect the game */
+  }
+}

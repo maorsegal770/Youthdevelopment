@@ -65,6 +65,8 @@ V0 = np.array(V0)
 nv = len(V0)
 rig = json.load(open(f'{DATA}/rigs/standard/rig.game_engine.json'))
 WTS = json.load(open(f'{DATA}/rigs/standard/weights.game_engine.json'))['weights']
+# the game_engine rig has no jaw; add one at MakeHuman's jaw joint so people can speak
+rig['jaw'] = {'parent': 'head', 'head': {'strategy': 'CUBE', 'cube_name': 'joint-jaw'}}
 order = []
 def visit(b):
     if b in order: return
@@ -146,6 +148,7 @@ def build(name, cfg):
         head[b] = center(h['cube_name']) if h['strategy'] == 'CUBE' else V[h['vertex_indices']].mean(0)
 
     parts = []
+    Jm, Wm = J.copy(), Wt.copy()  # this person's skin weights (the jaw is set from the face below)
 
     def add_part(pname, face_ids, offset=0.0, color=(1, 1, 1), colors=None, P=None):
         T = tris_of(face_ids)
@@ -159,7 +162,7 @@ def build(name, cfg):
         PP = src[used] + nn * off
         tri = remap[T]
         col = np.tile(np.array(color, np.float32), (len(used), 1)) if colors is None else colors[used]
-        parts.append((pname, PP.astype(np.float32), vnormals(PP, tri).astype(np.float32), col.astype(np.float32), J[used], Wt[used], tri.astype(np.uint32)))
+        parts.append((pname, PP.astype(np.float32), vnormals(PP, tri).astype(np.float32), col.astype(np.float32), Jm[used], Wm[used], tri.astype(np.uint32)))
 
     def add_solid(pname, P, I, bone, col):
         m = len(P)
@@ -190,10 +193,53 @@ def build(name, cfg):
     ax = np.abs(V[:, 0] - headc[0])
     in_head = np.zeros(nv, bool); in_head[hd] = True
 
+    # ---- jaw: the lower lip, chin and lower cheeks follow the jaw bone, fading out towards the
+    # neck and the hinge; the lower teeth and tongue follow it fully
+    band = mid[(np.abs(yv[mid] - mouth[1]) < 0.012 * hs) & (V[mid, 2] > mouth[2] - 0.012 * hs)]
+    seam_y = yv[band[np.argmin(V[band, 2])]] if len(band) else mouth[1]
+    # MakeHuman's jaw joint sits just behind the chin; the real hinge is in front of the ear
+    hinge = np.array([headc[0], eye_y - 0.038 * hs, headc[2] + 0.008 * hs])
+    head['jaw'] = hinge
+    wy = smooth01((seam_y - 0.001 - yv) / (0.004 * hs))
+    wz = smooth01((V[:, 2] - (hinge[2] + 0.025 * hs)) / (0.045 * hs))
+    wn = smooth01((yv - (chin_y - 0.03 * hs)) / (0.025 * hs))
+    wj_ = wy * wz * wn * 0.95
+    wj_[~in_head] = 0
+    wj_[gverts('helper-lower-teeth')] = 0.8  # a little behind the lip, so they never cut through it
+    wj_[gverts('helper-tongue')] = 0.6
+    jb, hb = bidx['jaw'], bidx['head']
+    for i in np.nonzero(wj_ > 0.01)[0]:
+        Jm[i] = [jb, hb, 0, 0]
+        Wm[i] = [wj_[i], 1 - wj_[i], 0, 0]
+    # the teeth sit a few millimetres behind the lips (more for children, whose helper teeth fit loosely)
+    Pt = V.copy()
+    child = any('child' in t for t, _ in cfg['targets'])
+    Pt[:, 2] -= (0.009 if child else 0.004) * hs
+    add_part('teeth', groups['helper-upper-teeth'] + groups['helper-lower-teeth'], color=(0.9, 0.87, 0.78), P=Pt)
+    add_part('tongue', groups['helper-tongue'], color=(0.72, 0.36, 0.36))
+    # a dark inside of the mouth behind the teeth (the head is hollow)
+    mc = np.array([mouth[0], seam_y - 0.004 * hs, mouth[2] - 0.03 * hs])
+    sph_v, sph_i = [], []
+    for i in range(9):
+        th = np.pi * i / 8
+        for k in range(16):
+            ph = 2 * np.pi * k / 16
+            sph_v.append(mc + np.array([0.022 * hs * np.sin(th) * np.cos(ph), 0.017 * hs * np.cos(th), 0.022 * hs * np.sin(th) * np.sin(ph)]))
+    for i in range(8):
+        for k in range(16):
+            a0, a1 = i * 16 + k, i * 16 + (k + 1) % 16
+            sph_i += [[a0, a1, a0 + 16], [a1, a1 + 16, a0 + 16]]
+    add_solid('mouth', np.array(sph_v), np.array(sph_i), 'head', (0.09, 0.025, 0.025))
+
     # ---- skin with a little life: warmer lips and cheeks
     skin = np.tile(np.array(cfg['skin'], np.float32), (nv, 1))
     lip_e = ((V[:, 0] - mouth[0]) / (0.026 * hs)) ** 2 + ((V[:, 1] - mouth[1]) / (0.013 * hs)) ** 2
     skin[(lip_e < 1) & (V[:, 2] > mouth[2] - 0.012 * hs)] = np.array(cfg['skin']) * np.array([0.92, 0.78, 0.86])
+    # the inside of the lips and mouth: darker pink, not skin colour (seen when the mouth opens)
+    Nf = vnormals(V, tris_of(groups['body']))
+    inner = ((np.abs(V[:, 0] - mouth[0]) < 0.021 * hs) & (np.abs(V[:, 1] - mouth[1]) < 0.011 * hs)
+             & (V[:, 2] < mouth[2] - 0.005 * hs) & (V[:, 2] > mouth[2] - 0.06 * hs) & (Nf[:, 2] < 0.35))
+    skin[inner] = [0.42, 0.17, 0.17]
     for side in (-1, 1):
         d = np.linalg.norm(V - np.array([side * 0.045 * hs, eye_y - 0.035 * hs, eyeL[2] - 0.01 * hs]), axis=1)
         w = np.clip(1 - d / (0.035 * hs), 0, 1)[:, None] * 0.22
@@ -397,7 +443,7 @@ def build(name, cfg):
 
 
 MAT = {'skin': (0.55, 0), 'shirt': (0.85, 0), 'trousers': (0.75, 0), 'skirt': (0.8, 0), 'shoes': (0.3, 0),
-       'hair': (0.85, 0), 'beard': (0.9, 0), 'kippah': (0.95, 0), 'eyes': (0.15, 0), 'glasses': (0.35, 0.6), 'tzitzit': (0.85, 0), 'scarf': (0.9, 0), 'jacket': (0.7, 0)}
+       'hair': (0.85, 0), 'beard': (0.9, 0), 'kippah': (0.95, 0), 'eyes': (0.15, 0), 'glasses': (0.35, 0.6), 'tzitzit': (0.85, 0), 'scarf': (0.9, 0), 'jacket': (0.7, 0), 'teeth': (0.3, 0), 'tongue': (0.5, 0), 'mouth': (1, 0)}
 
 
 def write_glb(path, parts, head):

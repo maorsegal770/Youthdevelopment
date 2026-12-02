@@ -678,7 +678,10 @@ export class SeforimGame {
   /** The UI calls this when a spoken line's length is known, so the next bubble waits for it. */
   holdSpeech(seconds) {
     const g = this.L?.giver;
-    if (g) g.nextAt = Math.max(g.nextAt, performance.now() / 1000 + seconds + 0.5);
+    if (g) {
+      g.nextAt = Math.max(g.nextAt, performance.now() / 1000 + seconds + 0.5);
+      g.talkUntil = performance.now() / 1000 + seconds;
+    }
   }
 
   updateQuestGiver(dt) {
@@ -703,6 +706,8 @@ export class SeforimGame {
     }
     // the camera frames whoever is talking, until the player moves
     this.talkCam = speaking && !g.camReleased ? g : null;
+    // the mouth moves while the line is being spoken (its audio length, or a reading time)
+    g.c.talking = speaking && performance.now() / 1000 < (g.talkUntil || 0);
     if (!g.done && near && this.state === 'playing') {
       const wall = performance.now() / 1000;
       if (g.line < 0 || wall >= g.nextAt) {
@@ -714,6 +719,7 @@ export class SeforimGame {
         } else {
           g.nextAt = wall + 3.6;
           g.camReleased = false; // each new line brings the speaker back into view
+          g.talkUntil = wall + 2.6; // replaced by the real audio length when it is known (holdSpeech)
           g.c.play(g.line === 0 ? 'emote-yes' : 'interact-right', 0.2, { once: true });
           this.onEvent({ type: 'say', name: DIALOGUE[L.id].name, text: lines[g.line], chapter: L.id, line: g.line });
           this.sfx.tone({ freq: 520 + g.line * 60, to: 600 + g.line * 60, dur: 0.07, type: 'triangle', gain: 0.05 });

@@ -58,6 +58,9 @@ function materialsFor(o) {
       glasses: std({ roughness: 0.3, metalness: 0.7 }),
       tzitzit: std({ roughness: 0.9 }),
       jacket: std({ roughness: 0.72 }),
+      teeth: std({ roughness: 0.3 }),
+      tongue: std({ roughness: 0.45 }),
+      mouth: std({ roughness: 1 }),
     };
   }
   return baseMats[o.material.name] || o.material;
@@ -190,6 +193,14 @@ function turn(bones, name, x, y, z, k = 1) {
   if (k >= 1) b.quaternion.copy(_q); else b.quaternion.slerp(_q, k);
 }
 
+/** Jaw opening (radians) for speech at time t: syllables of varying size, short pauses. */
+function speechJaw(t) {
+  const syl = Math.max(0, Math.sin(t * 12.5 + Math.sin(t * 3.7) * 1.8));
+  const phrase = 0.55 + 0.45 * Math.abs(Math.sin(t * 1.9)); // louder and softer stretches
+  const pause = Math.sin(t * 0.8) > 0.85 ? 0.15 : 1; // now and then a breath
+  return syl * phrase * pause * 0.11;
+}
+
 const dir = (a, sx = 0) => [sx, -Math.cos(a), Math.sin(a)]; // angle from straight down, forward positive
 
 // ---------------------------------------------------------------- seated learners
@@ -249,6 +260,8 @@ export function createLearner({ pose = 'read', phase = 0, speed = 2.2, variant =
       bones.spine_01.quaternion.copy(base.spine_01).multiply(sway);
       sway.setFromEuler(_e.set(-0.05 * s + 0.03 * Math.sin(t * 0.37), 0, 0));
       bones.head.quaternion.copy(base.head).multiply(sway);
+      // learning aloud: the lips move softly, with pauses
+      if (bones.jaw) bones.jaw.rotation.x = speechJaw(t * 0.9 + phase) * 0.45 * (Math.sin(t * 0.21 + phase) > -0.3 ? 1 : 0);
     },
   };
 }
@@ -284,6 +297,8 @@ export class RealCharacter {
     this.carry.scale.setScalar(0.85);
     this.group.add(this.carry);
     this.anim = 'idle';
+    this.talking = false; // set by the game while this character's line is being spoken
+    this.jawOpen = 0;
     this.speed = 0;
     this.phase = 0;
     this.t = 0;
@@ -387,6 +402,13 @@ export class RealCharacter {
       }
       aim(M, B, `upperarm_${side}`, `lowerarm_${side}`, up, k);
       aim(M, B, `lowerarm_${side}`, `hand_${side}`, low, k);
+    }
+
+    // ---- jaw: moves with speech, closes smoothly when the line ends
+    if (B.jaw) {
+      const want = this.talking ? speechJaw(this.t) : 0;
+      this.jawOpen += (want - this.jawOpen) * Math.min(1, dt * 22);
+      B.jaw.rotation.x = this.jawOpen;
     }
   }
 

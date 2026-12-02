@@ -197,6 +197,31 @@ export class SeforimGame {
     this.loop();
   }
 
+  /**
+   * Keeps the frame rate up on slower phones: below ~40 fps the render resolution steps down
+   * (to 0.85 of a CSS pixel at the least); with steady headroom (~56 fps) it steps back up.
+   */
+  adaptQuality(raw) {
+    if (!(raw > 0) || raw > 0.5) return; // ignore pauses and tab switches
+    const q = (this.quality ||= { t: 0, frames: 0, good: 0, max: Math.min(window.devicePixelRatio || 1, 2) });
+    q.t += raw;
+    q.frames += 1;
+    if (q.t < 1) return;
+    const fps = q.frames / q.t;
+    q.t = 0;
+    q.frames = 0;
+    const dpr = this.renderer.getPixelRatio();
+    let next = dpr;
+    if (fps < 40 && dpr > 0.85) { next = Math.max(0.85, dpr - 0.25); q.good = 0; }
+    else if (fps > 56) { q.good += 1; if (q.good >= 3 && dpr < q.max) { next = Math.min(q.max, dpr + 0.25); q.good = 0; } }
+    else q.good = 0;
+    if (next !== dpr) {
+      this.renderer.setPixelRatio(next);
+      this.composer.setPixelRatio?.(next);
+      this.resize();
+    }
+  }
+
   resize() {
     const w = Math.max(1, this.container.clientWidth), h = Math.max(1, this.container.clientHeight);
     this.renderer.setSize(w, h, false);
@@ -1920,7 +1945,11 @@ export class SeforimGame {
   loop = () => {
     if (this.disposed) return;
     this.raf = requestAnimationFrame(this.loop);
-    const dt = Math.min(this.clock.getDelta(), 1 / 30);
+    const raw = this.clock.getDelta();
+    // up to 1/20 s per frame, so the game keeps its real speed on a slow phone (physics
+    // takes extra sub-steps below); longer gaps (a hiccup, a tab switch) are capped
+    const dt = Math.min(raw, 1 / 20);
+    this.adaptQuality(raw);
     this.time += dt;
     this.hudTimer -= dt;
     const L = this.L;
@@ -2028,7 +2057,7 @@ export class SeforimGame {
     this.bi.SetAngularVelocity(id, this.v3);
 
     this.updateLifts(dt);
-    this.jolt.Step(dt, dt > 1 / 55 ? 2 : 1);
+    this.jolt.Step(dt, dt > 1 / 40 ? 3 : dt > 1 / 55 ? 2 : 1);
 
     // ---- sync hero
     const np = this.player.GetPosition();

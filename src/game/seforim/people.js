@@ -104,6 +104,8 @@ function makeHat(kind) {
   return g;
 }
 
+const PERSON_SPHERE = new THREE.Sphere(new THREE.Vector3(0, 0.95, 0), 1.45);
+
 /** Clone a person and apply a variation: tints, parts shown or hidden, hat, size. */
 function makePerson(name, v = {}) {
   const gltf = loadModelSync(name);
@@ -126,9 +128,12 @@ function makePerson(name, v = {}) {
       o.material.color.multiply(new THREE.Color(t));
     } else o.material = m;
     if (hide[nm]) o.visible = false;
-    o.castShadow = true;
+    // crowds skip the shadow pass (it roughly doubles their drawing cost)
+    o.castShadow = !v.crowd;
     o.receiveShadow = true;
-    o.frustumCulled = false;
+    // culled when off-screen, with a sphere big enough for raised arms and a hat
+    o.frustumCulled = true;
+    o.boundingSphere = PERSON_SPHERE.clone();
   });
   if (v.scale) model.scale.setScalar(v.scale);
   if (v.hat) {
@@ -279,7 +284,7 @@ export class RealCharacter {
    */
   constructor(look = 'boy', { crowd = false, dancer = false, speedRef = null } = {}) {
     let spec = REAL_LOOKS[look] || REAL_LOOKS.boy;
-    if (crowd) spec = vary(spec);
+    if (crowd) spec = { ...vary(spec), crowd: true };
     this.look = look;
     this.dancer = dancer;
     this.speedRef = speedRef || { walk: 3.4, sprint: 7 };

@@ -25,6 +25,8 @@ import {
   buildHouse, build770, buildBookshelf, buildTrain, buildShipHull, buildTree,
 } from './world';
 import { buildIntroSets, setIntroScene, updateCinematic } from './intro';
+import { makeLibraryKit, buildBookcases, buildStudyTable, buildFloor } from './library-real';
+import { loadLearners } from './learner';
 import { Character, CHARACTER_MODELS, LOOKS, isLoaded, loadModel, preloadModels, prop } from './characters';
 
 // Models the first chapter needs (loaded before the title shows); the rest stream in afterwards.
@@ -106,6 +108,8 @@ const SKIES = {
   day: { top: 0x4f86f7, mid: 0xa8c8ff, bottom: 0xffe2c2, fog: 0xffe2c2, sun: 2.6, hemi: 1.1 },
   snow: { top: 0x6b7f99, mid: 0xb8c6d9, bottom: 0xe6edf5, fog: 0xdfe7f1, sun: 1.3, hemi: 0.9, env: 0.12, exposure: 0.8 },
   sea: { top: 0x3b6fd1, mid: 0x9cc3f0, bottom: 0xd9ecff, fog: 0xcfe4f7, sun: 2.4, hemi: 1.1 },
+  // inside the 770 library (realistic look): warm lamplight, the far shelves fade into shadow
+  library: { top: 0x1a100a, mid: 0x2a1a10, bottom: 0x3a2414, fog: 0x24160d, sun: 1.7, hemi: 0.6, env: 0.55, exposure: 1.05 },
   evening: { top: 0x101a4a, mid: 0x5b3a8a, bottom: 0xff9a62, fog: 0x6b4a7a, sun: 0.9, hemi: 0.7, env: 0.22 },
 };
 
@@ -127,6 +131,7 @@ export class SeforimGame {
     this.L = null;
     this.characterKind = 'boy';
     this.powers = {};
+    this.realLibrary = false; // true: realistic library + learners in chapter 4 (test build sample)
     this.bonusTowers = false; // true: books on the crate towers are an optional bonus (test build first)
     this.hudTimer = 0;
   }
@@ -1210,7 +1215,7 @@ export class SeforimGame {
     this.applySky('day');
     this.buildStreet();
     // the library inside 770 is a maze of bookshelves in its own area (x = 150)
-    this.buildLibraryMaze(150, 0);
+    await this.buildLibraryMaze(150, 0);
     this.buildNav();
     L.spawn = this.navPoint(0, 22);
     L.camYaw = 0;
@@ -1225,15 +1230,21 @@ export class SeforimGame {
   }
 
   /** Bookshelf maze (recursive backtracker) with landmarks in the dead ends hiding the books. */
-  buildLibraryMaze(ox, oz) {
+  async buildLibraryMaze(ox, oz) {
     const L = this.L;
     const C = 7, RW = 6, S = 4.5, H = 3.2, T = 0.5;
     const W = C * S, D = RW * S;
-    const floor = new THREE.Mesh(new THREE.BoxGeometry(W + 2, 0.4, D + 2), new THREE.MeshStandardMaterial({ map: this.plankTexture(), roughness: 0.9 }));
-    floor.material.map.wrapS = floor.material.map.wrapT = THREE.RepeatWrapping;
-    floor.material.map.repeat.set(4, 4);
+    const real = this.realLibrary;
+    const kit = real ? await makeLibraryKit() : null;
+    const makeLearner = real ? await loadLearners().catch(() => null) : null;
+    if (this.L !== L) return;
+    const floor = real ? buildFloor(kit, W + 2, D + 2) : new THREE.Mesh(new THREE.BoxGeometry(W + 2, 0.4, D + 2), new THREE.MeshStandardMaterial({ map: this.plankTexture(), roughness: 0.9 }));
+    if (!real) {
+      floor.material.map.wrapS = floor.material.map.wrapT = THREE.RepeatWrapping;
+      floor.material.map.repeat.set(4, 4);
+    }
     floor.receiveShadow = true;
-    floor.position.set(ox + W / 2, -0.2, oz + D / 2);
+    floor.position.set(ox + W / 2, real ? 0.001 : -0.2, oz + D / 2);
     this.staticBox(ox + W / 2, -0.2, oz + D / 2, W / 2 + 1, 0.2, D / 2 + 1, { mesh: floor, nav: false, occlude: false });
     // carve the maze
     const hW = Array.from({ length: RW + 1 }, () => Array(C).fill(true)); // wall above row r, col c
@@ -1250,8 +1261,14 @@ export class SeforimGame {
       seen[nr][nc] = true;
       stack.push([nc, nr]);
     }
-    const mat = this.shelfWallMaterial();
+    const mat = real ? null : this.shelfWallMaterial();
+    const segs = [];
     const wall = (x, z, lx, lz) => {
+      if (real) {
+        segs.push({ x, z, lx, lz });
+        this.staticBox(x, H / 2, z, lx / 2, H / 2, lz / 2, { nav: false, occlude: false });
+        return;
+      }
       const m = new THREE.Mesh(new THREE.BoxGeometry(lx, H, lz), mat);
       m.position.set(x, H / 2, z);
       m.castShadow = m.receiveShadow = true;
@@ -1259,6 +1276,7 @@ export class SeforimGame {
     };
     for (let r = 0; r <= RW; r++) for (let c = 0; c < C; c++) if (hW[r][c]) wall(ox + c * S + S / 2, oz + r * S, S + T, T);
     for (let r = 0; r < RW; r++) for (let c = 0; c <= C; c++) if (vW[r][c]) wall(ox + c * S, oz + r * S + S / 2, T, S + T);
+    if (real) this.add(...buildBookcases(kit, segs, H));
     const cc = (c, r) => ({ x: ox + c * S + S / 2, y: 0, z: oz + r * S + S / 2 });
     const open = (c, r) => [
       !vW[r][c + 1] && [1, 0], !vW[r][c] && [-1, 0], !hW[r + 1][c] && [0, 1], !hW[r][c] && [0, -1],
@@ -1294,6 +1312,7 @@ export class SeforimGame {
     const camCell = cells.filter((k) => k.d >= 2 && k.d <= 4 && !far.slice(0, 4).includes(k))[0] || cells.find((k) => k.d === 1);
     const cp = cc(camCell.c, camCell.r);
     L.cameraItem = this.addItem('camera', cp, { height: 1.4 });
+    if (real) this.addStudyTables(kit, makeLearner, cells, [...far.slice(0, 4), camCell], cc, open, S, T);
     // entrance: the library shelf the books go back to
     L.mazeStart = cc(0, 0);
     const shelf = buildBookshelf();
@@ -1302,6 +1321,45 @@ export class SeforimGame {
     L.shelf = shelf;
     L.shelfBooks = 0;
     L.zoneShelf = this.addZone(L.mazeStart.x, 0, oz + 1.6, 1.8, 0.9, 'shelf', 0x60a5fa);
+  }
+
+  /** Realistic library: study tables with chassidim learning, in straight corridors near the entrance. */
+  addStudyTables(kit, makeLearner, cells, taken, cc, open, S, T) {
+    const L = this.L;
+    L.learners = [];
+    const straight = cells
+      .filter((k) => k.d >= 1 && !taken.includes(k))
+      .filter((k) => {
+        const o = open(k.c, k.r);
+        return o.length === 2 && o[0][0] === -o[1][0] && o[0][1] === -o[1][1];
+      })
+      .sort((a, b) => a.d - b.d);
+    straight.slice(0, 3).forEach((k, i) => {
+      const p = cc(k.c, k.r);
+      const alongX = open(k.c, k.r)[0][1] === 0;
+      const rotY = alongX ? 0 : Math.PI / 2;
+      const { group, seats } = buildStudyTable(kit, { lamp: true });
+      // pushed towards one wall: chairs by the shelves, the corridor stays open on the other side
+      const off = -(S - T) / 2 + 1.29;
+      const lx = 0, lz = off;
+      const c = Math.cos(rotY), s = Math.sin(rotY);
+      const wx = p.x + lx * c + lz * s, wz = p.z - lx * s + lz * c;
+      group.position.set(wx, 0, wz);
+      group.rotation.y = rotY;
+      this.add(group);
+      // collision: table + chairs
+      const bz = -0.3;
+      this.staticBox(wx + bz * s, 0.5, wz + bz * c, 1.02, 0.5, 0.78, { rotY, occlude: false });
+      if (makeLearner) {
+        seats.forEach((st, j) => {
+          const ln = makeLearner({ pose: (i + j) % 2 ? 'think' : 'read', phase: i * 1.7 + j * 2.3, speed: 2 + ((i + j) % 3) * 0.35 });
+          ln.group.position.set(st.x, 0, st.z + 0.08);
+          ln.group.userData.shared = true;
+          group.add(ln.group);
+          L.learners.push(ln);
+        });
+      }
+    });
   }
 
   addLandmark(kind, x, z, rotY) {
@@ -1402,6 +1460,11 @@ export class SeforimGame {
     this.camDist = 9.5;
     this.camPitch = 1.05;
     L.zoneDoor.mesh.visible = false;
+    if (this.realLibrary) {
+      this.applySky('library');
+      this.bloom.threshold = 0.95; // only the lamps glow, not white shirts and pages
+      this.bloom.strength = 0.5;
+    }
     L.objectives = [
       { key: 'camera', have: 0, need: 1 },
       { key: 'returned', have: 0, need: L.clues.length, icons: L.clues, found: L.clues.map(() => false) },
@@ -1809,6 +1872,7 @@ export class SeforimGame {
       this.animate(dt);
     }
     this.hero?.update(dt);
+    if (this.L?.learners) for (const ln of this.L.learners) ln.update(dt);
     this.styleParticles(dt);
     this.particles.update(dt);
     this.composer.render();

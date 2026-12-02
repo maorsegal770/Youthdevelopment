@@ -34,6 +34,13 @@ export const STYLES = {
         hemi: 0.6, hemiSky: 0xd88aa0, hemiGround: 0x2a1a3a, env: 0.12, exposure: 1.0,
         fogNear: 25, fogFar: 140, stars: 0.6,
       },
+      // inside the library (realistic test look): lamplight from above, warm shadowy depth
+      library: {
+        top: 0x1a100a, mid: 0x2a1a10, bottom: 0x3a2414, fog: 0x24160d,
+        sun: 1.8, sunColor: 0xffd7a0, sunDir: [0.25, 1, 0.35],
+        hemi: 0.65, hemiSky: 0xffd2a0, hemiGround: 0x3a2414, env: 0.5, exposure: 1.05,
+        fogNear: 16, fogFar: 55,
+      },
     },
     grade: { saturation: 1.18, vignette: 0.45, tint: [1.12, 0.97, 0.82], outline: 0, posterize: 0, paper: 0 },
     bloom: { strength: 0.75, threshold: 0.82, radius: 0.55 },

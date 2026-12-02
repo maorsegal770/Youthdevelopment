@@ -143,7 +143,9 @@ export default function SeforimJourney({ appMode = false, fullAccess = false }) 
       onHud: setHud,
       onEvent: (e) => {
         if (e.type === 'fact' || e.type === 'clues') {
-          if (e.type === 'fact' && !e.blocking) {
+          if (e.type === 'fact' && e.inline) {
+            // shown inside the rhythm game's between-rounds card; only the album records it
+          } else if (e.type === 'fact' && !e.blocking) {
             // non-blocking: a strip at the bottom while the game keeps going
             setBanner({ ...e, id: Date.now() });
             clearTimeout(bannerTimer.current);
@@ -805,15 +807,49 @@ function RhythmLane({ gameRef, lang }) {
     return () => cancelAnimationFrame(raf);
   }, [gameRef]);
   if (!view) return null;
+  const dir = lang === 'he' ? 'rtl' : 'ltr';
   const showJudge = view.judge && view.now - view.judgeAt < 0.6;
+  const leadIn = view.start - view.now; // seconds until the first note of this round
+  const countdown = leadIn > 0 ? Math.ceil(Math.min(3, leadIn)) : 0;
+  // a note sitting in the yellow circle right now: light the circle up
+  const due = view.notes.some((n) => !n.result && Math.abs(n.t - view.now) < 0.14);
   return (
-    <div className="absolute inset-x-0 bottom-0 p-3 flex flex-col items-center gap-2 pointer-events-none" dir="ltr">
-      <div className="text-white font-extrabold text-lg drop-shadow" dir={lang === 'he' ? 'rtl' : 'ltr'}>
-        {ui.day} <bdi dir="ltr">{Math.min(7, view.round + 1)}/7</bdi>
+    <>
+      {leadIn > 0.2 && (
+        <div className="absolute inset-x-0 top-2 md:top-20 flex justify-center px-3 pointer-events-none" dir={dir}>
+          <div className="max-w-md w-full rounded-3xl bg-[#2a1220]/85 border-2 border-[#ffcf8a]/60 backdrop-blur text-[#fff3dc] px-4 py-2.5 md:py-4 shadow-2xl flex items-center gap-3">
+            <div className="flex-1 text-center space-y-1">
+              {view.round === 0 ? (
+                <>
+                  <div className="text-xl md:text-2xl font-black text-amber-300">{ui.howTitle}</div>
+                  <ol className="text-sm md:text-lg leading-snug space-y-0.5 text-start">
+                    {ui.how.map((line, i) => <li key={i}><span className="text-amber-300 font-black">{i + 1}.</span> {line}</li>)}
+                  </ol>
+                </>
+              ) : (
+                <>
+                  {view.last && <div className="text-base md:text-xl font-black text-amber-300">🎉 {ui.roundDone(view.round, view.last.hits, view.last.total)}</div>}
+                  {view.fact != null && (
+                    <div className="text-sm md:text-lg leading-snug rounded-2xl bg-white/10 px-3 py-1.5">💡 {CHAPTERS.find((c) => c.id === 'celebration').facts[view.fact]?.[lang]}</div>
+                  )}
+                </>
+              )}
+            </div>
+            <div className="shrink-0 text-center">
+              <div className="text-[10px] md:text-xs opacity-80 max-w-16 leading-tight">{view.round === 0 ? ui.startsIn : ui.nextIn}</div>
+              <div key={countdown} className="text-5xl md:text-6xl font-black text-white drop-shadow animate-in zoom-in-50 duration-300">{countdown}</div>
+            </div>
+          </div>
+        </div>
+      )}
+    <div className="absolute inset-x-0 bottom-0 p-3 flex items-end justify-center gap-3 pointer-events-none" dir="ltr">
+     <div className="flex-1 max-w-2xl flex flex-col items-center gap-1">
+      <div className="text-white font-extrabold text-base md:text-lg drop-shadow" dir={dir}>
+        {ui.day} <bdi dir="ltr">{Math.min(7, view.round + 1)}</bdi> {ui.of} 7
       </div>
-      <div className="relative w-full max-w-2xl h-20 rounded-2xl bg-black/55 backdrop-blur overflow-hidden border border-white/20">
+      <div className="relative w-full h-20 rounded-2xl bg-black/55 backdrop-blur overflow-hidden border border-white/20">
         <div className="absolute top-0 bottom-0 w-1.5 bg-amber-300 shadow-[0_0_16px_rgba(252,211,77,0.9)]" style={{ left: '18%' }} />
-        <div className="absolute top-1/2 -translate-y-1/2 w-14 h-14 rounded-full border-4 border-amber-300/70" style={{ left: 'calc(18% - 1.75rem + 3px)' }} />
+        <div className={`absolute top-1/2 -translate-y-1/2 w-14 h-14 rounded-full border-4 transition-all duration-75 ${due ? 'border-amber-200 bg-amber-300/40 scale-125 shadow-[0_0_24px_rgba(252,211,77,1)]' : 'border-amber-300/70'}`} style={{ left: 'calc(18% - 1.75rem + 3px)' }} />
         {view.notes.map((n, i) => {
           const x = 18 + ((n.t - view.now) / LEAD) * 80;
           if (x < -10 || x > 105) return null;
@@ -826,18 +862,20 @@ function RhythmLane({ gameRef, lang }) {
         })}
         {showJudge && (
           <div className="absolute inset-0 flex items-center justify-center text-2xl font-extrabold text-white drop-shadow" dir={lang === 'he' ? 'rtl' : 'ltr'}>
-            {ui[view.judge]}
+            <span className="rounded-full bg-black/70 px-4 py-1">{ui[view.judge]}</span>
           </div>
         )}
       </div>
-      <div className="text-white/80 text-xs" dir={lang === 'he' ? 'rtl' : 'ltr'}>{ui.help}</div>
+      <div className="text-white text-xs md:text-sm font-semibold drop-shadow" dir={dir}>{ui.help}</div>
+     </div>
       <button
         onPointerDown={(e) => { e.preventDefault(); gameRef.current?.rhythmHit(e.timeStamp); }}
-        className="pointer-events-auto touch-none w-28 h-28 rounded-full bg-gradient-to-b from-pink-400 to-rose-600 text-white text-2xl font-extrabold shadow-2xl active:scale-95 border-4 border-white/70"
+        className={`pointer-events-auto touch-none shrink-0 w-24 h-24 md:w-28 md:h-28 rounded-full bg-gradient-to-b from-pink-400 to-rose-600 text-white text-2xl font-extrabold shadow-2xl active:scale-95 border-4 transition-transform duration-75 ${due ? 'border-amber-200 scale-110' : 'border-white/70'}`}
       >
         {ui.tap}
       </button>
     </div>
+    </>
   );
 }
 

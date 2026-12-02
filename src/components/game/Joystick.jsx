@@ -1,10 +1,18 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 
 // On-screen joystick that writes into a game engine's `input.joyX/joyY`.
 export default function Joystick({ gameRef }) {
   const baseRef = useRef(null);
   const [knob, setKnob] = useState({ x: 0, y: 0 });
   const pointer = useRef(null);
+
+  // The joystick is hidden when the game leaves the playing state (a fact card, the end of a
+  // chapter…). If a finger was still on it, pointerup never reaches us, so release it here —
+  // otherwise the hero keeps running on its own when play resumes.
+  useEffect(() => () => {
+    const g = gameRef.current;
+    if (g) { g.input.joyX = 0; g.input.joyY = 0; }
+  }, [gameRef]);
 
   const update = (e) => {
     const rect = baseRef.current.getBoundingClientRect();

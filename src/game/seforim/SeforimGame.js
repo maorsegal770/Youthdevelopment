@@ -885,12 +885,14 @@ export class SeforimGame {
       [0, 1, 2, 4, 5, 6, 8, 9, 10, 12, 13, 14, 15],
     ];
     const beat = this.music.beatDur();
-    const start = this.music.nextBar(2.2); // a little lead-in before the first note
+    // lead-in before the first note: long the first time (how-to + 3-2-1), short between rounds
+    const start = this.music.nextBar(R.round === 0 ? 5 : 5.5); // between rounds: time to read the day's fact
     R.notes = patterns[Math.min(R.round, 6)].map((b) => ({ t: start + b * beat, result: null }));
     R.maxPoints += R.notes.length * 2;
     R.roundDone = false;
+    R.start = start;
     R.end = start + 16 * beat + 0.4;
-    this.setState('rhythm');
+    if (this.state !== 'rhythm') this.setState('rhythm');
   }
 
   /**
@@ -957,6 +959,7 @@ export class SeforimGame {
     this.camera.lookAt(L.danceCenter.x, 1.2, L.danceCenter.z);
     if (!R.roundDone && now > R.end) {
       R.roundDone = true;
+      R.last = { hits: R.notes.filter((n) => n.result === 'perfect' || n.result === 'good').length, total: R.notes.length };
       R.round += 1;
       L.objectives[0].have = R.round;
       this.sfx.win();
@@ -964,7 +967,11 @@ export class SeforimGame {
         this.complete();
         return;
       }
-      this.showFact(R.round - 1, { blocking: true }); // one fact per day of celebration; continue on dismiss
+      // one fact per day of celebration, as a banner: the dance keeps going (a pop-up card
+      // after every round stopped the music and confused players)
+      R.fact = R.round - 1;
+      this.showFact(R.fact, { inline: true });
+      this.startRhythmRound();
     }
     this.emitHud();
   }
@@ -972,7 +979,7 @@ export class SeforimGame {
   getRhythmView() {
     const R = this.L?.rhythm;
     if (!R) return null;
-    return { now: this.music.now() - this.rhythmLatency(), notes: R.notes, round: R.round, judge: R.judge, judgeAt: R.judgeAt, beat: this.music.beatDur() };
+    return { now: this.music.now() - this.rhythmLatency(), notes: R.notes, round: R.round, judge: R.judge, judgeAt: R.judgeAt, beat: this.music.beatDur(), start: R.start, last: R.last, fact: R.round > 0 ? R.fact : null };
   }
 
   // ---------------------------------------------------------------- ship: steering stage
@@ -1607,6 +1614,12 @@ export class SeforimGame {
 
   // ================================================================ flow
   setState(s) {
+    // leaving play: drop any joystick/jump input so nothing carries over when play resumes
+    if (s !== 'playing') {
+      this.input.joyX = 0;
+      this.input.joyY = 0;
+      this.input.jumpQueued = false;
+    }
     this.state = s;
     this.emitHud(true);
   }
@@ -1635,11 +1648,11 @@ export class SeforimGame {
   }
 
   /** Facts appear as a banner while play continues; `blocking` pauses (used between rhythm rounds). */
-  showFact(index, { blocking = false } = {}) {
+  showFact(index, { blocking = false, inline = false } = {}) {
     if (index === null || index === undefined) return;
     (this.L.seen ||= new Set()).add(index);
     if (blocking) this.setState('reading');
-    this.onEvent({ type: 'fact', chapter: this.L.id, index, blocking });
+    this.onEvent({ type: 'fact', chapter: this.L.id, index, blocking, inline });
   }
 
   emitHud(force = false) {
@@ -1708,8 +1721,18 @@ export class SeforimGame {
   // ================================================================ input
   bindInput() {
     const el = this.renderer.domElement;
+    // Physical key, not the typed character: with a Hebrew keyboard layout W/A/S/D type ' ש ד ג,
+    // and switching layout while a key is held would otherwise leave it stuck (hero runs alone).
+    const keyName = (e) => {
+      const c = e.code || '';
+      if (c.startsWith('Key')) return c.slice(3).toLowerCase();
+      if (c === 'Space') return ' ';
+      if (c.startsWith('Arrow')) return c.toLowerCase();
+      if (c.startsWith('Shift')) return 'shift';
+      return (e.key || '').toLowerCase();
+    };
     this.onKeyDown = (e) => {
-      const k = e.key.toLowerCase();
+      const k = keyName(e);
       if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k) && this.state === 'playing') e.preventDefault();
       if (k === ' ' && !this.input.keys.has(' ')) {
         if (this.state === 'rhythm') this.rhythmHit(e.timeStamp);
@@ -1718,7 +1741,10 @@ export class SeforimGame {
       if ((k === 'escape' || k === 'p') && !e.repeat) this.togglePause();
       this.input.keys.add(k);
     };
-    this.onKeyUp = (e) => this.input.keys.delete(e.key.toLowerCase());
+    this.onKeyUp = (e) => {
+      this.input.keys.delete(keyName(e));
+      this.input.keys.delete((e.key || '').toLowerCase());
+    };
     this.onBlur = () => { this.input.keys.clear(); this.pause(); };
     let drag = null;
     this.onPointerDown = (e) => {

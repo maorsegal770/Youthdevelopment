@@ -332,8 +332,24 @@ export const CLUE_UI = {
 };
 
 export const RHYTHM_UI = {
-  he: { tap: 'רקדו!', day: 'יום', perfect: 'מצוין! ⭐', good: 'טוב! 👍', miss: 'כמעט…', help: 'לחצו כשהעיגול מגיע לקו' },
-  en: { tap: 'Dance!', day: 'Day', perfect: 'Perfect! ⭐', good: 'Good! 👍', miss: 'Almost…', help: 'Tap when the circle reaches the line' },
+  he: {
+    tap: 'רקדו!', day: 'יום שמחה', of: 'מתוך', perfect: 'מצוין! ⭐', good: 'טוב! 👍', miss: 'כמעט…', now: 'עכשיו!',
+    help: 'לחצו "רקדו!" כשהספר נכנס לעיגול הצהוב',
+    howTitle: 'איך רוקדים? 💃',
+    how: ['ספרים 📖 נוסעים לאורך הפס', 'כשספר נכנס לעיגול הצהוב – לחצו "רקדו!"', 'במחשב אפשר ללחוץ על מקש הרווח'],
+    roundDone: (d, h, t) => `יום ${d} הושלם! רקדתם ${h} מתוך ${t} צעדים`,
+    nextIn: 'היום הבא מתחיל בעוד',
+    startsIn: 'מתחילים בעוד',
+  },
+  en: {
+    tap: 'Dance!', day: 'Day of joy', of: 'of', perfect: 'Perfect! ⭐', good: 'Good! 👍', miss: 'Almost…', now: 'Now!',
+    help: 'Tap "Dance!" when a book enters the yellow circle',
+    howTitle: 'How to dance 💃',
+    how: ['Books 📖 slide along the strip', 'When a book enters the yellow circle – tap "Dance!"', 'On a computer you can press Space'],
+    roundDone: (d, h, t) => `Day ${d} done! You danced ${h} of ${t} steps`,
+    nextIn: 'Next day starts in',
+    startsIn: 'Starting in',
+  },
 };
 
 // Quest-giver characters. Lines are shown one after another as speech bubbles.

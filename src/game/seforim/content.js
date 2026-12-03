@@ -368,7 +368,7 @@ export const DIALOGUE = {
     lines: [
       { he: 'הרכבת יוצאת בעוד ארבע דקות! 🚂', en: 'The train leaves in four minutes! 🚂' },
       { he: 'הספרן ביקש לטעון את הארגזים לפי הסדר: קודם כרך א, אחר כך ב, ג ו-ד.', en: 'The librarian asked to load the crates in order: volume 1 first, then 2, 3 and 4.' },
-      { he: 'החץ הצהוב יראה לכם איזה ארגז הבא בתור.', en: 'The yellow arrow will show you which crate is next.' },
+      { he: 'היונה הלבנה תראה לכם איזה ארגז הבא בתור.', en: 'The white dove will show you which crate is next.' },
     ],
   },
   ship: {

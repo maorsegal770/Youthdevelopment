@@ -15,5 +15,8 @@ export default defineConfig({
       visualEditAgent: true
     }),
     react(),
-  ]
+  ],
+  // the game's physics/navigation engines load their .wasm via new URL(..., import.meta.url),
+  // which dependency pre-bundling breaks in the dev server
+  optimizeDeps: { exclude: ['jolt-physics', '@recast-navigation/wasm'] },
 });

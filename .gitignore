@@ -30,3 +30,13 @@ dist-ssr
 .env
 .vite
 base44/.app.jsonc
+
+# Android APK build output and signing keys
+android-apk/build/
+*.p12
+*.jks
+*.keystore
+pwa/dist/
+*.zip
+# licence code batches (private)
+seforim-codes*.csv

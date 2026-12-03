@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="he">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>מסע הספרים</title>
+<style>html,body,#root{height:100%;margin:0;background:#fbfaf7;overscroll-behavior:none;-webkit-tap-highlight-color:transparent}
+#root{height:100%;margin:0}
+.splash{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:radial-gradient(ellipse at 50% 85%,#ff9a4d 0%,#b9506a 35%,#2c2a6e 75%,#16123a 100%);color:#fff;font-family:system-ui,-apple-system,"Segoe UI",Arial,sans-serif;text-align:center;overflow:hidden}
+.splash .k{color:#fde68a;font-weight:700;letter-spacing:.04em}
+.splash h1{margin:0;font-family:"Frank Ruhl Libre",Georgia,serif;color:#fff3d6;font-size:clamp(40px,9vw,84px);font-weight:900;line-height:1;text-shadow:0 6px 30px rgba(0,0,0,.6)}
+.splash .bar{width:min(240px,60vw);height:6px;border-radius:99px;background:rgba(255,255,255,.15);overflow:hidden}
+.splash .bar i{display:block;height:100%;width:40%;border-radius:99px;background:linear-gradient(90deg,#fbbf24,#fb7185);animation:sl 1.2s ease-in-out infinite}
+.splash .s{font-size:min(4vw,22px);opacity:.15;position:absolute;animation:tw 3s ease-in-out infinite}
+@keyframes sl{0%{transform:translateX(-110%)}100%{transform:translateX(260%)}}
+@keyframes tw{50%{opacity:.9}}
+@media (prefers-reduced-motion: reduce){.splash .bar i,.splash .s{animation:none}}
+</style>
+</head>
+<body><div id="root"><div class="splash" dir="rtl"><span class="s" style="top:14%;left:18%">✦</span><span class="s" style="top:22%;right:16%;animation-delay:.8s">✦</span><span class="s" style="bottom:24%;left:28%;animation-delay:1.6s">✦</span><div class="k">ה' טבת</div><h1>מסע הספרים</h1><div style="opacity:.85">מליובאוויטש ועד 770</div><div class="bar"><i></i></div></div></div><script type="module" src="./main.jsx"></script></body>
+</html>

@@ -20,6 +20,7 @@ import { Sfx } from '../sfx';
 import { Music } from './music';
 import { DIALOGUE, READING_CORNER } from './content';
 import { STYLES } from './styles';
+import { createDove } from './dove';
 import {
   buildTerrain, buildBook, buildGlow, buildStar, buildCamera,
   buildHouse, build770, buildBookshelf, buildTrain, buildShipHull, buildTree,
@@ -269,10 +270,9 @@ export class SeforimGame {
     this.particles = new ParticleSystem(6000);
     s.add(this.particles.points);
 
-    this.arrow = new THREE.Mesh(new THREE.ConeGeometry(0.25, 0.7, 4), new THREE.MeshBasicMaterial({ color: 0xffd54a, transparent: true, opacity: 0.9 }));
-    this.arrow.geometry.rotateX(Math.PI / 2);
-    this.arrow.visible = false;
-    s.add(this.arrow);
+    this.dove = createDove();
+    this.dove.group.visible = false;
+    s.add(this.dove.group);
   }
 
   setCharacter(kind) {
@@ -1774,11 +1774,15 @@ export class SeforimGame {
     L.query?.destroy();
     L.navMesh?.destroy();
     this.L = null;
-    this.arrow.visible = false;
+    this.dove.group.visible = false;
+    this.guide = null;
+    this.guideAnchor = null;
   }
 
   // ================================================================ flow
   setState(s) {
+    // the dove shows only while the hero walks (and stays put while paused or reading)
+    if (this.dove && !['playing', 'paused', 'reading'].includes(s)) { this.dove.group.visible = false; this.guideAnchor = null; }
     // leaving play: drop any joystick/jump input so nothing carries over when play resumes
     if (s !== 'playing') {
       this.input.joyX = 0;
@@ -1937,6 +1941,7 @@ export class SeforimGame {
         else this.input.jumpQueued = true;
       }
       if ((k === 'escape' || k === 'p') && !e.repeat) this.togglePause();
+      if (k === 'h' && !e.repeat && this.state === 'playing') this.callDove();
       this.input.keys.add(k);
     };
     this.onKeyUp = (e) => {
@@ -2056,6 +2061,8 @@ export class SeforimGame {
     if (L.ship && L.phase === 'crates' && L.saved + L.lost >= L.crateTotal) this.startSteer();
     if (L.phase === 'steer') {
       this.updateSteer(dt, ix);
+      this.dove.group.visible = false;
+      this.guideAnchor = null;
       return;
     }
 
@@ -2087,6 +2094,8 @@ export class SeforimGame {
       this.hero.jumpT = 0.5;
     }
     this.input.jumpQueued = false;
+    this.lastHeroVX = vx;
+    this.lastHeroVZ = vz;
     this.v3.Set(vx, vy, vz);
     this.bi.SetLinearVelocity(id, this.v3);
     this.v3.Set(0, 0, 0);
@@ -2150,7 +2159,7 @@ export class SeforimGame {
     this.updateZones();
     this.updateReadingCorner();
     this.updateNpcs(dt);
-    this.updateArrow();
+    this.updateGuide(dt);
     if (L.snow) {
       const P = H.position;
       this.particles.emit({ x: P.x + rand(-18, 18), y: P.y + 12, z: P.z + rand(-18, 18), count: 3, speed: 0.3, color: 0xffffff, size: 0.28, life: 6, gravity: 0.6, drag: 0.2, colorVar: 0 });
@@ -2348,7 +2357,8 @@ export class SeforimGame {
     L.crowd.update(dt);
   }
 
-  updateArrow() {
+  /** Where the hero should go next (an item, a zone or a crate), or null. */
+  guideTarget() {
     const L = this.L;
     const P = this.hero.group.position;
     let target = null;
@@ -2376,10 +2386,140 @@ export class SeforimGame {
         target = best < 2.5 ? L.zoneCrates : nearest;
       }
     }
-    if (!target) { this.arrow.visible = false; return; }
-    this.arrow.visible = true;
-    this.arrow.position.set(P.x, P.y + 2.3 + Math.sin(this.time * 4) * 0.1, P.z);
-    this.arrow.lookAt(target.x, P.y + 2.3, target.z);
+    return target;
+  }
+
+
+  // ---------------------------------------------------------------- the dove
+  // The dove replaces the old yellow arrow. It shows the way along the real walking route
+  // (the navmesh path, not a straight line through walls), keeps a few metres ahead of the
+  // hero and lands to wait when the hero stops. It leads at the start of a chapter, when the
+  // hero has made no progress for a while, and when the player presses the dove button;
+  // otherwise it just flies around the hero, so finding things alone stays fun.
+  callDove() {
+    if (!this.L || !this.guide || !this.guide.target) return false;
+    this.startLead();
+    return true;
+  }
+
+  startLead() {
+    const G = this.guide;
+    if (!G || G.lead) return;
+    G.lead = true;
+    G.pathT = 0;
+    this.sfx.tone({ freq: 2300, to: 2900, dur: 0.07, type: 'sine', gain: 0.05 });
+    this.sfx.tone({ freq: 2500, to: 3200, dur: 0.08, type: 'sine', gain: 0.05, delay: 0.11 });
+  }
+
+  updateGuide(dt) {
+    const L = this.L;
+    const D = this.dove;
+    const H = this.hero.group.position;
+    if (!this.guide || this.guide.L !== L) {
+      this.guide = { L, pos: new THREE.Vector3(H.x + 1, H.y + 2.6, H.z - 0.6), vel: new THREE.Vector3(), target: null, first: true,
+        best: Infinity, lastProgress: L.time, lead: false, path: null, pathT: 0, still: 0, perched: false, yaw: 0, sparkT: 0 };
+    }
+    const G = this.guide;
+    const target = L.id === 'celebration' ? null : this.guideTarget();
+    if (L.id === 'celebration') { D.group.visible = false; this.guideAnchor = null; return; }
+    D.group.visible = true;
+
+    if (target !== G.target) {
+      G.target = target;
+      G.best = Infinity;
+      G.lastProgress = L.time;
+      G.path = null;
+      G.lead = false;
+      if (target && G.first) { G.first = false; G.lead = true; } // show the way to the first goal of the chapter
+    }
+    const ty = target ? (target.y ?? H.y) : H.y;
+    if (target) {
+      const dist = Math.hypot(target.x - H.x, target.z - H.z) + Math.abs(ty - H.y) * 0.5;
+      if (dist < G.best - 1) { G.best = dist; G.lastProgress = L.time; }
+      if (!G.lead && L.time - G.lastProgress > 8) this.startLead();
+      if (G.lead && Math.hypot(target.x - H.x, target.z - H.z) < 2.2 && Math.abs(ty - H.y) < 1.5) G.lead = false; // arrived
+    }
+
+    // where the dove wants to be
+    const heroSpeed = Math.hypot(this.lastHeroVX || 0, this.lastHeroVZ || 0);
+    G.still = heroSpeed < 0.5 ? G.still + dt : 0;
+    let goal;
+    let perch = false;
+    if (G.lead && target) {
+      G.pathT -= dt;
+      if (!G.path || G.pathT <= 0) {
+        G.pathT = 0.4;
+        let pts = [];
+        try {
+          const r = L.query?.computePath({ x: H.x, y: H.y, z: H.z }, { x: target.x, y: ty, z: target.z });
+          if (r?.success) pts = r.path.map((p) => new THREE.Vector3(p.x, p.y, p.z));
+        } catch { /* no route: fly straight */ }
+        if (!pts.length) pts = [new THREE.Vector3(H.x, H.y, H.z)];
+        const last = pts[pts.length - 1];
+        // the route can't reach a roof or a tower top: the last leg is a flight up to it
+        if (Math.hypot(last.x - target.x, last.z - target.z) > 0.8 || Math.abs(last.y - ty) > 1.2) pts.push(new THREE.Vector3(target.x, ty, target.z));
+        G.path = pts;
+      }
+      // the point about 5 m ahead of the hero along the route
+      const AHEAD = 5;
+      const pts = G.path;
+      let left = AHEAD;
+      goal = pts[pts.length - 1].clone();
+      let atEnd = true;
+      for (let i = 0; i < pts.length - 1; i++) {
+        const seg = pts[i].distanceTo(pts[i + 1]);
+        if (seg >= left) { goal = pts[i].clone().lerp(pts[i + 1], left / seg); atEnd = false; break; }
+        left -= seg;
+      }
+      if (atEnd) {
+        goal.y = ty + 0.55; // sits on the book or the zone
+        perch = G.still > 0.4 || goal.distanceTo(G.pos) < 1.2;
+      } else if (G.still > 0.6) {
+        perch = true; // the hero stopped: land on the route and wait, looking back
+      } else goal.y += 1.7;
+    } else {
+      // free: circles lazily around the hero's head
+      const a = this.time * 0.7;
+      goal = new THREE.Vector3(H.x + Math.cos(a) * 1.5, H.y + 2.7 + Math.sin(this.time * 1.3) * 0.2, H.z + Math.sin(a) * 1.5);
+    }
+
+    // fly there
+    if (G.pos.distanceTo(H) > 30) G.pos.set(H.x + 1, H.y + 2.6, H.z); // the hero was moved (respawn)
+    const to = goal.clone().sub(G.pos);
+    const d = to.length();
+    const maxSp = G.lead ? 10 : 8;
+    const want = d > 0.001 ? to.multiplyScalar(Math.min(maxSp, d * 2.8) / d) : to;
+    G.vel.lerp(want, Math.min(1, dt * 5));
+    G.pos.addScaledVector(G.vel, dt);
+    const landed = perch && d < 0.35;
+    if (landed) G.pos.lerp(goal, Math.min(1, dt * 6));
+    D.group.position.copy(G.pos);
+
+    // heading: along the flight, or towards the hero when landed
+    const sp = Math.hypot(G.vel.x, G.vel.z);
+    let yawTo = G.yaw;
+    if (landed) yawTo = Math.atan2(H.x - G.pos.x, H.z - G.pos.z);
+    else if (sp > 0.3) yawTo = Math.atan2(G.vel.x, G.vel.z);
+    let dy = yawTo - G.yaw;
+    dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+    G.yaw += dy * Math.min(1, dt * 6);
+    D.group.rotation.set(0, G.yaw, landed ? 0 : -dy * 0.6, 'YXZ');
+    D.animate(dt, landed ? 'perch' : (G.vel.y > 0.4 || sp > 3.5 || d > 1.2 ? 'flap' : 'glide'), this.time);
+
+    // a golden trail while it leads, so it is easy to spot (also against snow)
+    if (G.lead && !landed) {
+      G.sparkT -= dt;
+      if (G.sparkT <= 0) {
+        G.sparkT = 0.06;
+        this.particles.emit({ x: G.pos.x, y: G.pos.y, z: G.pos.z, count: 1, speed: 0.2, color: 0xffd54a, size: 0.3, life: 0.9, drag: 1, colorVar: 0.1 });
+      }
+    }
+
+    // for the edge-of-screen marker
+    if (G.lead) {
+      const v = G.pos.clone().project(this.camera);
+      this.guideAnchor = { x: (v.x + 1) / 2, y: (1 - v.y) / 2, behind: v.z > 1 };
+    } else this.guideAnchor = null;
   }
 
   /** Ambient particles that carry the style: golden dust, fireflies or drifting petals. */

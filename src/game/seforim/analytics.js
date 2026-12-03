@@ -7,7 +7,7 @@
 const URL = import.meta.env.VITE_SEFORIM_STATS_URL || 'https://lvoifydlotwmtdhzgajz.supabase.co';
 const KEY = import.meta.env.VITE_SEFORIM_STATS_KEY
   || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imx2b2lmeWRsb3R3bXRkaHpnYWp6Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYyMTY0NzYsImV4cCI6MjExMTc5MjQ3Nn0.eh8otOfi5-9gPMkpFOIc22t6kKtJ07oDMv-NI4Zm_1Q';
-const VERSION = import.meta.env.VITE_SEFORIM_VERSION || '3.7';
+const VERSION = import.meta.env.VITE_SEFORIM_VERSION || '3.8';
 const ON = !!(URL && KEY) && import.meta.env.VITE_TEST_BUILD !== '1' && !import.meta.env.DEV;
 
 function deviceId() {

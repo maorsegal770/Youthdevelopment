@@ -447,6 +447,11 @@ export default function SeforimJourney({ appMode = false, fullAccess = false }) 
               )}
             </div>
             <div className="flex gap-2 pointer-events-auto">
+              {st === 'playing' && hud.chapter !== 'celebration' && (
+                <button onClick={() => gameRef.current?.callDove()} className="rounded-xl bg-amber-400/90 px-2.5 py-1.5 text-2xl leading-none shadow-lg active:scale-95 transition" aria-label={FUNNEL_UI[lang].dove} title={FUNNEL_UI[lang].dove}>
+                  🕊️
+                </button>
+              )}
               <button onClick={() => gameRef.current?.toggleMute()} className="rounded-xl bg-black/50 p-2.5 text-white" aria-label={t.sound}>
                 {hud.muted ? <VolumeX className="w-5 h-5" /> : <Volume2 className="w-5 h-5" />}
               </button>
@@ -512,6 +517,7 @@ export default function SeforimJourney({ appMode = false, fullAccess = false }) 
         )}
 
         {inGame && st === 'rhythm' && <RhythmLane gameRef={gameRef} lang={lang} />}
+        {inGame && st === 'playing' && <DoveMarker gameRef={gameRef} touch={touch} />}
         {inGame && st === 'playing' && say && <SpeechBubble gameRef={gameRef} say={say} lang={lang} touch={touch} />}
 
         {reader && <SeferReader lang={lang} onClose={() => setReader(false)} />}
@@ -892,6 +898,56 @@ function SeferReader({ lang, onClose }) {
         <div className="text-[11px] opacity-75 text-center" dir="rtl">{rc.readerHint}</div>
         <button onClick={() => go(-1)} disabled={i === 0} className="rounded-full bg-amber-400 text-amber-950 font-extrabold w-12 h-12 text-xl disabled:opacity-30" aria-label={rc.prev}>→</button>
       </div>
+    </div>
+  );
+}
+
+// When the dove leads from outside the picture, a dove badge at the screen edge shows which
+// way to turn. Positioned every frame without React state, like the speech bubble.
+function DoveMarker({ gameRef, touch }) {
+  const ref = useRef(null);
+  const arrowRef = useRef(null);
+  useEffect(() => {
+    let raf;
+    const tick = () => {
+      const el = ref.current;
+      const parent = el?.parentElement;
+      const a = gameRef.current?.guideAnchor;
+      if (el && parent) {
+        const W = parent.clientWidth, H = parent.clientHeight;
+        let show = false;
+        if (a) {
+          let { x, y } = a;
+          if (a.behind) { x = 1 - x; y = 1 - y; } // behind the camera: the projection is mirrored
+          const off = a.behind || x < 0.03 || x > 0.97 || y < 0.05 || y > 0.95;
+          if (off) {
+            show = true;
+            // from the screen centre towards the dove, clamped to a frame inside the screen
+            const top = Math.min(120, H * 0.2), bottom = touch ? 170 : 40, m = 34;
+            const cx = W / 2, cy = H / 2;
+            let dx = x * W - cx, dy = y * H - cy;
+            if (a.behind && Math.abs(dy) < 1) dy = 1;
+            const kx = dx ? (dx > 0 ? (W - m - cx) / dx : (m - cx) / dx) : Infinity;
+            const ky = dy ? (dy > 0 ? (H - bottom - cy) / dy : (top - cy) / dy) : Infinity;
+            const k = Math.min(kx, ky);
+            const px = cx + dx * k, py = cy + dy * k;
+            el.style.transform = `translate(${Math.round(px - 26)}px, ${Math.round(py - 26)}px)`;
+            if (arrowRef.current) arrowRef.current.style.transform = `rotate(${Math.atan2(dy, dx)}rad)`;
+          }
+        }
+        el.style.opacity = show ? '1' : '0';
+      }
+      raf = requestAnimationFrame(tick);
+    };
+    tick();
+    return () => cancelAnimationFrame(raf);
+  }, [gameRef, touch]);
+  return (
+    <div ref={ref} className="absolute left-0 top-0 w-[52px] h-[52px] pointer-events-none z-20 opacity-0 transition-opacity" dir="ltr">
+      <div ref={arrowRef} className="absolute inset-0">
+        <div className="absolute right-[-10px] top-1/2 -translate-y-1/2 w-0 h-0 border-y-[9px] border-y-transparent border-l-[12px] border-l-amber-400" />
+      </div>
+      <div className="absolute inset-0 rounded-full bg-amber-400/95 shadow-lg flex items-center justify-center text-2xl animate-pulse">🕊️</div>
     </div>
   );
 }

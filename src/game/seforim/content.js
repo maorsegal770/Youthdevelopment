@@ -460,6 +460,7 @@ export const ABOUT_UI = {
     free: 'המשחק חינמי לכולם, לזכות ה\' טבת – דידן נצח. מבוסס על הערך "פרשת הספרים" בחב"דפדיה.',
     credits: [
       'קריינות וקולות הדמויות: ElevenLabs (elevenlabs.io)',
+      'הניגון "דידן נצח": ניגון חב"ד, לחן: חסידות חב"ד',
       'דמויות האנשים: מבוססות על נתוני MakeHuman / MPFB2 (רישיון CC0)',
       'מודלים תלת-ממדיים: Kenney ו-Quaternius (רישיון CC0)',
       'גופנים: Heebo, Frank Ruhl Libre, Suez One, Amatic SC (רישיון SIL OFL)',
@@ -471,6 +472,7 @@ export const ABOUT_UI = {
     free: 'This game is free for everyone, in honour of 5 Teves – Didan Notzach. Based on the Chabadpedia article on the library case.',
     credits: [
       'Narration and character voices: ElevenLabs (elevenlabs.io)',
+      'The niggun "Didan Notzach": a traditional Chabad melody',
       'People: built from MakeHuman / MPFB2 data (CC0)',
       '3D models: Kenney and Quaternius (CC0)',
       'Fonts: Heebo, Frank Ruhl Libre, Suez One, Amatic SC (SIL OFL)',

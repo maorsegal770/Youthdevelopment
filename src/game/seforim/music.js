@@ -1,11 +1,19 @@
-// Small step sequencer: an original tune per chapter, synthesized with WebAudio.
+// Small step sequencer: a tune per chapter, synthesized with WebAudio (original tunes, and the
+// traditional niggun "Didan Notzach" for the opening and the dance).
 // Notes are MIDI numbers (0 = rest); one step = a 16th note.
+
+// "Didan Notzach" – a traditional Chabad niggun (melody: Chabad chassidim), in F major. The 8 bars
+// of the sheet music; the player loops them, as its repeat sign asks. Chords: F, C7, Gm.
+const DIDAN_NOTZACH = {
+  melody: [65, 0, 69, 0, 72, 0, 69, 0, 70, 0, 67, 0, 69, 0, 65, 0, 65, 0, 69, 0, 72, 0, 69, 0, 70, 0, 67, 0, 72, 0, 0, 0, 65, 0, 69, 0, 72, 0, 69, 0, 70, 0, 67, 0, 69, 0, 65, 0, 65, 0, 69, 0, 72, 0, 69, 0, 70, 0, 67, 0, 65, 0, 0, 0, 67, 0, 0, 0, 67, 0, 0, 0, 67, 0, 0, 0, 67, 0, 0, 0, 0, 0, 70, 0, 67, 0, 70, 0, 69, 0, 0, 67, 65, 0, 0, 0, 67, 0, 0, 0, 67, 0, 0, 0, 67, 0, 0, 0, 67, 0, 0, 0, 0, 0, 70, 0, 67, 0, 70, 0, 69, 0, 0, 67, 65, 0, 0, 0],
+  bass: [41, 0, 0, 0, 48, 0, 0, 0, 36, 0, 0, 0, 41, 0, 0, 0, 41, 0, 0, 0, 48, 0, 0, 0, 36, 0, 0, 0, 41, 0, 0, 0, 41, 0, 0, 0, 48, 0, 0, 0, 36, 0, 0, 0, 41, 0, 0, 0, 41, 0, 0, 0, 48, 0, 0, 0, 36, 0, 0, 0, 41, 0, 0, 0, 43, 0, 0, 0, 50, 0, 0, 0, 43, 0, 0, 0, 50, 0, 0, 0, 36, 0, 0, 0, 43, 0, 0, 0, 41, 0, 0, 0, 48, 0, 0, 0, 43, 0, 0, 0, 50, 0, 0, 0, 43, 0, 0, 0, 50, 0, 0, 0, 36, 0, 0, 0, 43, 0, 0, 0, 41, 0, 0, 0, 48, 0, 0, 0],
+};
 
 const THEMES = {
   intro: {
-    bpm: 84, mood: 'soft',
-    melody: [62, 0, 65, 0, 69, 0, 67, 65, 64, 0, 62, 0, 0, 0, 0, 0, 62, 0, 65, 0, 69, 0, 72, 70, 69, 0, 67, 0, 0, 0, 0, 0],
-    bass: [38, 0, 0, 0, 0, 0, 0, 0, 34, 0, 0, 0, 0, 0, 0, 0, 36, 0, 0, 0, 0, 0, 0, 0, 33, 0, 0, 0, 0, 0, 0, 0],
+    // the niggun, slow and soft, under the narration
+    bpm: 76, mood: 'soft',
+    ...DIDAN_NOTZACH,
   },
   lubavitch: {
     bpm: 112, mood: 'folk',
@@ -30,10 +38,9 @@ const THEMES = {
     perc: true,
   },
   celebration: {
-    // a lively freylach in D freygish (original melody)
-    bpm: 138, mood: 'folk',
-    melody: [62, 63, 66, 67, 69, 0, 69, 0, 70, 69, 67, 66, 67, 0, 0, 0, 67, 69, 70, 72, 74, 0, 72, 70, 69, 67, 66, 63, 62, 0, 0, 0],
-    bass: [38, 0, 45, 0, 38, 0, 45, 0, 43, 0, 50, 0, 43, 0, 50, 0, 46, 0, 50, 0, 45, 0, 50, 0, 38, 0, 45, 0, 38, 0, 0, 0],
+    // the niggun at dancing speed
+    bpm: 132, mood: 'folk',
+    ...DIDAN_NOTZACH,
     perc: true,
   },
 };

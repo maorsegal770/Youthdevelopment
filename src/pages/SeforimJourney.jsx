@@ -323,6 +323,25 @@ export default function SeforimJourney({ appMode = false, fullAccess = false }) 
     }
   };
 
+  // the niggun "Didan Notzach" on the title and map screens. Browsers allow sound only after the
+  // first touch or key, so the first time it starts with that; later (back from a chapter) at once.
+  useEffect(() => {
+    if (screen !== 'title' && screen !== 'map') return undefined;
+    const begin = () => {
+      const g = gameRef.current;
+      if (!g) return;
+      g.sfx.unlock();
+      g.music.play('intro');
+    };
+    if (gameRef.current?.sfx.ctx) { begin(); return undefined; }
+    window.addEventListener('pointerdown', begin, { once: true });
+    window.addEventListener('keydown', begin, { once: true });
+    return () => {
+      window.removeEventListener('pointerdown', begin);
+      window.removeEventListener('keydown', begin);
+    };
+  }, [screen]);
+
   // the 30-second hook: one tap and you are walking towards a glowing book
   const quickPlay = () => {
     window.speechSynthesis?.cancel();
